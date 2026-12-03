@@ -1,5 +1,5 @@
 
-const V = 'motionx-v62';
+const V = 'motionx-v63';
 const ASSETS = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/guard.js', 'js/pwa.js', 'js/fxplus.js', 'css/fx.css', 'js/state.js', 'js/easing.js', 'js/effects.js', 'js/render.js', 'js/storage.js', 'js/export.js', 'js/ui.js', 'js/fxui.js', 'js/templates.js', 'js/fxsample.js', 'js/gif.js', 'js/vendor/mp4-muxer.mjs', 'js/vendor/webm-muxer.mjs',
   'js/fx/core.js', 'js/fx/index.js', 'js/fx/color.js', 'js/fx/draw.js', 'js/fx/blur.js', 'js/fx/distort.js', 'js/fx/proc.js', 'js/fx/fx3d.js', 'js/fx/misc.js', 'js/fx/thumbs.js', 'icons/fx-thumbs.webp',
   'fonts/SpaceGrotesk.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
@@ -7,5 +7,8 @@ self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.a
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(V).then(c => c.put(req, copy)); return r; }).catch(() => caches.match(req, { ignoreSearch: true })));
+  e.respondWith(fetch(req).then(r => {
+    if (r.status === 200) { const copy = r.clone(); caches.open(V).then(c => c.put(req, copy)); }
+    return r;
+  }).catch(() => caches.match(req, { ignoreSearch: true }).then(m => m || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });
