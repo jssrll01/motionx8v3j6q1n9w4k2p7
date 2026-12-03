@@ -932,6 +932,7 @@ function handleLocal(inv, px, py) {
   return [q.x, q.y];
 }
 function moveHandle(g, px, py) {
+  if (isLocked(P(), g.L)) return;
   const { L, sx, sy, s0 } = g, [lx, ly] = handleLocal(g.inv, px, py), mode2 = S.sizeMode;
   const fromEdge = mode2 !== "center", corner = sx && sy, hw = g.bw / 2, hh = g.bh / 2;
   const ax = fromEdge ? -sx * hw : 0, ay = fromEdge ? -sy * hh : 0;
@@ -2097,6 +2098,7 @@ function bindKey(d, L, list) {
       return { t0: list[0].k.t, all: all.map((x) => ({ ...x, t0: x.k.t })), lo: Math.min(...all.map((x) => x.k.t)), els };
     },
     onMove: (dt, c) => {
+      if (c.all.some((x) => isLocked(P(), x.L))) return;
       const d0 = Math.max(-c.lo, snapT(c.t0 + dt) - c.t0);
       for (const x of c.all) x.k.t = +(x.t0 + d0).toFixed(4);
       for (const [el, x0] of c.els) el.style.left = x0 + d0 * S.pps + "px";
@@ -2106,6 +2108,7 @@ function bindKey(d, L, list) {
     onEnd: (moved, c, ev) => {
       S.sel = L.id;
       S.multi.clear();
+      if (moved && c.all.some((x) => isLocked(P(), x.L))) toast("Layer is locked");
       if (moved) {
         for (const x of c.all) x.L.keys[x.prop].sort((a, b) => a.t - b.t);
       } else {
