@@ -118,3 +118,13 @@ try { store.listProjects().filter(x => x.name === 'Neon Demo').forEach(x => { st
   addEventListener('error', e => show(e.message || 'unknown'));
   addEventListener('unhandledrejection', e => show((e.reason && e.reason.message) || String(e.reason)));
 })();
+
+setTimeout(() => {
+  try {
+    const els = document.elementsFromPoint(567, 402).slice(0, 6).map(e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && e.className.baseVal === undefined ? '.' + String(e.className).trim().split(/\s+/).join('.') : ''));
+    const d = document.createElement('div');
+    d.textContent = 'AT SPOT: ' + els.join(' > ');
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:90px;z-index:999999;background:#0a7a4b;color:#fff;padding:10px 12px;border-radius:10px;font:13px/1.35 system-ui;word-break:break-word';
+    document.body.append(d); setTimeout(() => d.remove(), 25000);
+  } catch {}
+}, 2500);
