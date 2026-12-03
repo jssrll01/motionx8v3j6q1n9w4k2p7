@@ -81,9 +81,6 @@ function init() {
   addStyle();
   buildPill();
   buildBar();
-  if (!navigator.onLine) onOffline();
-  addEventListener('offline', onOffline);
-  addEventListener('online', onOnline);
   addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e;
