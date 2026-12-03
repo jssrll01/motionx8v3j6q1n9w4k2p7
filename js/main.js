@@ -886,6 +886,7 @@ async function recordVoice() {
     await addSound(buf.getChannelData(0), buf.sampleRate, "Voice-over", at);
   } catch (e) {
     console.warn(e);
+    document.querySelector('[data-testid="voice-stop"]')?.remove();
     toast(e?.name === "NotAllowedError" ? "Microphone permission was denied" : "Recording failed");
   } finally {
     stream?.getTracks().forEach((t) => t.stop());
@@ -2497,6 +2498,13 @@ function bindClip(clip, L) {
     onStart: (e) => ({ mode: e.target.classList.contains("l") ? "l" : e.target.classList.contains("r") ? "r" : "m", s0: L.start, e0: L.end, o0: L.media?.offset, snap: clone(L.keys) }),
     onMove: (dt, c) => {
       if (isLocked(P(), L)) return;
+      if (L.media?.ramp && c.mode !== "m") {
+        if (!c.warned) {
+          c.warned = true;
+          toast("Turn off the speed ramp before trimming");
+        }
+        return;
+      }
       if (c.mode === "l") {
         L.start = c.s0;
         if (L.media) L.media.offset = c.o0;
@@ -3698,6 +3706,7 @@ function openLayerMenu() {
     "aria-disabled": why ? "true" : null,
     onclick: () => {
       if (why) return toast(why);
+      if (isLocked(P(), L) && ["flip-h", "flip-v", "fit", "fill", "stretch", "clip", "outline", "unparent", "parent", "ungroup", "group", "leave-group", "precomp"].includes(tid)) return toast("Layer is locked");
       closeLayerMenu();
       fn();
     }
