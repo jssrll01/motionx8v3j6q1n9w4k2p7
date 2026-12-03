@@ -202,7 +202,8 @@ async function hydrateMedia(project, depth = 0) {
   if (any) renderTimeline();
 }
 async function importMediaFile(file) {
-  const type = file.type.startsWith("video") ? "video" : file.type.startsWith("image") ? "image" : null;
+  const ext = (file.name.split(".").pop() || "").toLowerCase(), isV = file.type.startsWith("video") || ["mp4","mov","m4v","webm","mkv","3gp"].includes(ext);
+  const type = isV ? "video" : file.type.startsWith("image") ? "image" : null;
   if (!type) return toast("Unsupported file");
   const id = uid();
   try {
@@ -212,7 +213,7 @@ async function importMediaFile(file) {
     addLayer(makeLayer(P(), type, { mediaId: id, w, h: hh, name: file.name.slice(0, 24), mediaDuration: type === "video" ? el.duration : 0 }));
   } catch (e) {
     console.error(e);
-    toast("Import failed");
+    toast("Import failed: " + ((e && e.message) || (e && e.target && e.target.error && e.target.error.message) || (e && e.type) || e));
   }
 }
 async function importAudioFile(file) {
