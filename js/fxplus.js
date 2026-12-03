@@ -107,3 +107,14 @@ try { store.listProjects().filter(x => x.name === 'Neon Demo').forEach(x => { st
   addEventListener('resize', close);
   addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
+
+(() => {
+  const show = m => {
+    const d = document.createElement('div');
+    d.textContent = 'Error: ' + m;
+    d.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:999999;background:#b3261e;color:#fff;padding:10px 12px;border-radius:10px;font:13px/1.35 system-ui;word-break:break-word';
+    document.body.append(d); setTimeout(() => d.remove(), 9000);
+  };
+  addEventListener('error', e => show(e.message || 'unknown'));
+  addEventListener('unhandledrejection', e => show((e.reason && e.reason.message) || String(e.reason)));
+})();

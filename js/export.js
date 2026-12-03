@@ -107,6 +107,46 @@ async function mixAudio(project, rate = 48000) {
   return any ? ctx.startRendering() : null;
 }
 
+async function mixAudioChunks(project, rate = 48000) {
+  const layers = project.layers.filter(L => (L.type === 'audio' || L.type === 'video') && L.visible && media.get(L.media.id)?.url && L.start < project.duration);
+  if (!layers.length) return null;
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const dctx = new OAC(2, 1, rate);
+  const cache = new Map();
+  const get = async (L, rev) => {
+    const id = L.media.id, key = id + ':r';
+    if (rev && cache.has(key)) return cache.get(key);
+    let b = cache.get(id);
+    if (b === undefined) { try { b = await dctx.decodeAudioData(await (await fetch(media.get(id).url)).arrayBuffer()); } catch { b = null; } cache.set(id, b); }
+    if (!b || !rev) return b;
+    const r = dctx.createBuffer(b.numberOfChannels, b.length, b.sampleRate);
+    for (let c = 0; c < b.numberOfChannels; c++) r.getChannelData(c).set(b.getChannelData(c).slice().reverse());
+    cache.set(key, r); cache.delete(id);
+    return r;
+  };
+  return {
+    sampleRate: rate,
+    length: Math.ceil(project.duration * rate),
+    async render(t0, t1) {
+      const active = layers.filter(L => L.start < t1 && Math.min(L.end, project.duration) > t0);
+      const keep = new Set(); active.forEach(L => { keep.add(L.media.id); keep.add(L.media.id + ':r'); });
+      for (const k of [...cache.keys()]) if (!keep.has(k)) cache.delete(k);
+      const ctx = new OAC(2, Math.max(1, Math.round((t1 - t0) * rate)), rate);
+      for (const L of active) {
+        const m = L.media, sp = m.speed || 1, end = Math.min(L.end, project.duration), s = Math.max(L.start, t0), e = Math.min(end, t1);
+        const buf = await get(L, !!m.reverse); if (!buf) continue;
+        const off = m.reverse ? buf.duration - mediaTime(L, s) : mediaTime(L, s), span = (e - s) * sp;
+        if (off >= buf.duration || span <= 0) continue;
+        const src = ctx.createBufferSource(), gain = ctx.createGain();
+        src.buffer = buf; src.playbackRate.value = sp; src.connect(gain); gain.connect(ctx.destination);
+        for (let t = s; t <= e + 1e-6; t += 1 / 50) gain.gain.setValueAtTime(mediaGain(L, Math.min(t, end - 1e-4)), Math.max(0, t - t0));
+        src.start(Math.max(0, s - t0), Math.max(0, off), Math.min(span, buf.duration - off));
+      }
+      return ctx.startRendering();
+    }
+  };
+}
+
 async function exportEncoded(project, fmt, opts) {
   const { shortSide = 1080, fps = 30, bitrate = 8e6, audio = true, transparent = false } = opts;
   const { w, h } = exportSize(project, shortSide);
@@ -122,7 +162,7 @@ async function exportEncoded(project, fmt, opts) {
   
   let mixed = null, acodec = null;
   if (audio && typeof AudioEncoder !== 'undefined') {
-    mixed = await mixAudio(project);
+    try { mixed = await mixAudioChunks(project); } catch { mixed = null; }
     if (mixed) for (const [c, mux] of ACODECS[fmt]) {
       try { if ((await AudioEncoder.isConfigSupported({ codec: c, sampleRate: mixed.sampleRate, numberOfChannels: 2, bitrate: 160000 })).supported) { acodec = [c, mux]; break; } } catch {}
     }
@@ -145,14 +185,19 @@ async function exportEncoded(project, fmt, opts) {
   if (acodec) {
     const aenc = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: e => (failed = e) });
     aenc.configure({ codec: acodec[0], sampleRate: mixed.sampleRate, numberOfChannels: 2, bitrate: 160000 });
-    const L = mixed.getChannelData(0), R = mixed.getChannelData(1), N = 4800;
-    for (let i = 0; i < mixed.length; i += N) {
-      const n = Math.min(N, mixed.length - i), data = new Float32Array(n * 2); data.set(L.subarray(i, i + n), 0); data.set(R.subarray(i, i + n), n);
-      const ad = new AudioData({ format: 'f32-planar', sampleRate: mixed.sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / mixed.sampleRate), data });
-      aenc.encode(ad); ad.close();
-      while (aenc.encodeQueueSize > 16) await new Promise(r => setTimeout(r, 2));
+    const CH = 10 * mixed.sampleRate;
+    for (let c0 = 0; c0 < mixed.length; c0 += CH) {
+      const buf = await mixed.render(c0 / mixed.sampleRate, Math.min(c0 + CH, mixed.length) / mixed.sampleRate);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1), N = 4800;
+      for (let i = 0; i < buf.length; i += N) {
+        const n = Math.min(N, buf.length - i), data = new Float32Array(n * 2); data.set(L.subarray(i, i + n), 0); data.set(R.subarray(i, i + n), n);
+        const ad = new AudioData({ format: 'f32-planar', sampleRate: mixed.sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((c0 + i) * 1e6 / mixed.sampleRate), data });
+        aenc.encode(ad); ad.close();
+        while (aenc.encodeQueueSize > 16) await new Promise(r => setTimeout(r, 2));
+      }
     }
-    await aenc.flush(); aenc.close();
+    
+await aenc.flush(); aenc.close();
     if (failed) throw failed;
   }
   muxer.finalize();
