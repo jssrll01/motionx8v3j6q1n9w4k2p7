@@ -3059,9 +3059,7 @@ function sheetContent() {
         "div",
         { class: "sh-tpl" },
         tile("grid", "View All", openTemplates, "tpl-all"),
-        tile("demo", "motionx Neon Demo", () => {
-          if (confirm("Replace this project with the motionx demo?")) setProject(demoProject(P().aspect));
-        }, "add-demo")
+        
       );
     default: {
       const pages = [];
@@ -3113,7 +3111,7 @@ function openTemplates() {
   openDialog("Templates", h(
     "div",
     { class: "plist", "data-testid": "templates" },
-    h("div", { class: "sec-h" }, "Starter templates \xB7 added as layers"),
+    
     h("div", { class: "tgrid" }, ...TEMPLATES.map((t) => {
       const p = t.build(P().aspect);
       return card(t.name, t.desc, thumbFor(p), () => {
@@ -3659,6 +3657,19 @@ const openStored = (id) => {
   }
 };
 function homeProjects() {
+  const r = homeProjects0();
+  if (store.listProjects().some((x) => !x.kind)) r.push(h("button", { class: "hb-btn mx-empty", "data-testid": "home-empty", onclick: emptyProjects }, "Empty projects"));
+  return r;
+}
+function emptyProjects() {
+  const all = store.listProjects().filter((x) => !x.kind);
+  if (!all.length || !confirm("Delete all " + all.length + " project" + (all.length === 1 ? "" : "s") + "? This cannot be undone.")) return;
+  all.forEach((x) => store.deleteProject(x.id));
+  globalThis.__mxSkip = true;
+  showHome();
+  toast("Projects emptied");
+}
+function homeProjects0() {
   const list = store.listProjects().filter((x) => !x.kind);
   return list.length ? list.map((x) => projectCard(x, store.loadProject(x.id), () => openStored(x.id), [
     ["rename", "Rename", "home-rename", () => renameProject(x.id)],
@@ -3698,8 +3709,8 @@ function homeTemplates() {
       ["editshape", "Edit template", "home-edit-tpl", () => openStored(x.id)],
       ["rename", "Rename", "home-rename", () => renameProject(x.id)],
       ["trash", "Delete", "home-delete", () => deleteProjectUI(x.id), "danger"]
-    ], "TEMPLATE")) : [h("div", { class: "h-note" }, "Save any project as a template from its \u22EF menu on the Projects tab. Templates keep their layers, keyframes and effects so you can start new projects from them.")],
-    h("h3", { class: "h-sub" }, "Starter templates"),
+    ], "TEMPLATE")) : [],
+    
     h("div", { class: "tgrid", "data-testid": "tpl-grid" }, builtin)
   ];
 }
@@ -3715,7 +3726,7 @@ function homeElements() {
       ["rename", "Rename", "home-rename", () => renameProject(x.id)],
       ["dup", "Duplicate", "home-duplicate", () => duplicateProject(x.id)],
       ["trash", "Delete", "home-delete", () => deleteProjectUI(x.id), "danger"]
-    ], "ELEMENT")) : [h("div", { class: "h-note" }, "Tap + and choose Element to build a reusable composition. Elements have a transparent background and can be placed into any project from + \u203A Object \u203A Element / Project.")],
+    ], "ELEMENT")) : [],
     h("h3", { class: "h-sub" }, "My Elements"),
     ...els.length ? els.map((el) => h(
       "div",
@@ -3725,7 +3736,7 @@ function homeElements() {
       h("button", { class: "mini", title: "Delete", "aria-label": "Delete", "data-testid": "my-element-delete", onclick: () => {
         if (confirm("Delete " + el.name + "?")) delEl(el.id);
       } }, icon("trash"))
-    )) : [h("div", { class: "h-note" }, "In the editor, select a layer or group and choose \u22EF \u203A Save to My Elements. Saved elements can be added to any project from + \u203A Object \u203A Element / Project.")]
+    )) : []
   ];
 }
 function homeCloud() {
@@ -3738,7 +3749,7 @@ function homeCloud() {
       { class: "cl-hero" },
       icon("up"),
       h("b", {}, "Back up everything"),
-      h("p", {}, `${n} project${n === 1 ? "" : "s"}, your templates, elements and media go into one .motionx-backup.json file. Save it to iCloud Drive, Google Drive or Files, then restore it on any device.`),
+      
       h("button", { class: "hb-btn", "data-testid": "cloud-backup", onclick: backupAll }, "Back up"),
       h("small", { "data-testid": "cloud-last" }, last ? "Last backup " + new Date(last).toLocaleString() : "No backup yet")
     ),
@@ -3747,7 +3758,7 @@ function homeCloud() {
       { class: "cl-hero" },
       icon("down"),
       h("b", {}, "Restore a backup"),
-      h("p", {}, "Projects in the file are added to this device. A project with the same id is replaced by the backup copy."),
+      
       h("button", { class: "hb-btn", "data-testid": "cloud-restore", onclick: () => $("#fileJson").click() }, "Restore")
     )
   )];
@@ -3939,14 +3950,15 @@ async function resetApp() {
 }
 function showHome() {
   if (S.playing) togglePlay(false);
-  if (P()) store.saveProject(P());
+  if (P() && !globalThis.__mxSkip) store.saveProject(P());
+  globalThis.__mxSkip = false;
   closeHomeMenu();
   renderAvatar();
-  const tab = homeTab, pills = tab !== "tutorials";
+  const tab = homeTab, pills = tab !== "cloud";
   $("#homeBanner").hidden = !pills || localStorage.getItem("motionx.bannerX") === "1";
   $(".h-pills").hidden = !pills;
   document.querySelectorAll("#home [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-  document.querySelectorAll("#home [data-nav]").forEach((b) => b.classList.toggle("on", b.dataset.nav === { projects: "home", templates: "templates", tutorials: "tutorials" }[tab]));
+  document.querySelectorAll("#home [data-nav]").forEach((b) => b.classList.toggle("on", b.dataset.nav === { projects: "home", templates: "templates", cloud: "cloud" }[tab]));
   $("#homeHead").textContent = HOME_HEAD[tab];
   $("#homeList").replaceChildren(...{ projects: homeProjects, templates: homeTemplates, elements: homeElements, cloud: homeCloud, tutorials: homeTutorials }[tab]());
   $("#home").hidden = false;
@@ -4626,7 +4638,7 @@ function buildChrome() {
     $("#homeScroll").scrollTo({ top: 0, behavior: "smooth" });
   };
   document.querySelector("#home [data-nav=templates]").onclick = () => setHomeTab("templates");
-  document.querySelector("#home [data-nav=tutorials]").onclick = () => setHomeTab("tutorials");
+  document.querySelector("#home [data-nav=cloud]").onclick = () => setHomeTab("cloud");
   $("#home").addEventListener("pointerdown", (e) => {
     if (homeMenu && !homeMenu.contains(e.target) && !e.target.closest(".pc-more")) closeHomeMenu();
   });
@@ -4762,7 +4774,7 @@ function boot() {
   bindPreviewZoom();
   const last = store.lastProjectId();
   let p = last && store.loadProject(last);
-  if (!p) p = demoProject("9:16");
+  if (!p) p = newProject("9:16", "Untitled");
   setProject(p);
   if (!/[?&#]editor/.test(location.href)) showHome();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {

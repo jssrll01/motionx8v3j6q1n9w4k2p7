@@ -3,9 +3,9 @@
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb0ff"/><stop offset="1" stop-color="#2d6bff"/></linearGradient>
   </defs>
   <rect width="512" height="512" fill="#161616"/>
-  <g fill="none" stroke="url(#g)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M168 136v240"/>
-    <path d="M352 136 214 256l138 120"/>
+  <g transform="translate(0,-12)" fill="none" stroke="url(#g)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M130 380V236a63 63 0 0 1 126 0V380"/>
+    <path d="M256 236a63 63 0 0 1 126 0V322"/>
   </g>
-  <circle cx="352" cy="256" r="26" fill="#ffffff"/>
+  <circle cx="382" cy="376" r="28" fill="#ffffff"/>
 </svg>

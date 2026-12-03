@@ -107,6 +107,7 @@ export const ICONS = {
   burger: '<path d="M3.5 6h17M3.5 12h17M3.5 18h17"/>',
   user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>',
   home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1-.7-7.94A6 6 0 0 1 18.3 9.6 4.2 4.2 0 0 1 17.5 18Z"/>',
   tutorials: '<path d="M2.5 9.5 12 5l9.5 4.5L12 14Z"/><path d="M6.5 11.5V16c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4v-4.5"/>',
   projects: '<path d="M6.5 3.5h13a1 1 0 0 1 1 1v13" /><rect x="3.5" y="6.5" width="14" height="14" rx="1" fill="currentColor"/><path d="M8.8 10.5v6l5-3Z" fill="#fff" stroke="#fff" stroke-width="1"/>',
   templates: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M3.5 9h17M10 9v11.5"/>',
