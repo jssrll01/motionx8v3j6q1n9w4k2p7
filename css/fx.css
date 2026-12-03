@@ -40,5 +40,3 @@ dialog::backdrop { animation: mxFade .2s ease both; }
 .mx-dd-item:hover { background: rgba(255,255,255,.08); }
 .mx-dd-item.on { background: rgba(111,176,255,.22); color: #9cc9ff; }
 .wordmark span { text-transform: uppercase; }
-.mx-dd, .mx-dd-list { display: none !important; }
-.mx-dd-native { display: inline-block !important; }

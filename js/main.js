@@ -2918,7 +2918,7 @@ function panelProject() {
     "Canvas",
     chips(Object.keys(ASPECTS).map((a) => [a, a, "aspect-" + a]), p.aspect, (v) => changeAspect(v)),
     select({ label: "Resolution", value: String(Math.min(p.w, p.h)), testid: "proj-res", options: RESOLUTIONS.map(([v, t]) => [String(v), t]).concat(RESOLUTIONS.some((r) => r[0] === Math.min(p.w, p.h)) ? [] : [[String(Math.min(p.w, p.h)), Math.min(p.w, p.h) + "p"]]), onChange: (v) => changeResolution(+v) }),
-    select({ label: "FPS", value: String(p.fps), testid: "proj-fps", options: [["24", "24"], ["25", "25"], ["30", "30"], ["48", "48"], ["50", "50"], ["60", "60"], ["120", "120"]], onChange: (v) => {
+    select({ label: "FPS", value: String(p.fps), testid: "proj-fps", options: [["24", "24"], ["25", "25"], ["30", "30"], ["48", "48"], ["50", "50"], ["60", "60"], ["120", "120"], ["144", "144"]], onChange: (v) => {
       p.fps = +v;
       commit();
     } }),
@@ -4199,7 +4199,7 @@ function openCreate(kind = "project") {
           st.res = +v;
           updSize();
         })),
-        row("Frame Rate", "", dd("create-fps", st.fps, [24, 25, 30, 48, 50, 60, 120].map((f) => [f, f + " fps"]), (v) => st.fps = +v)),
+        row("Frame Rate", "", dd("create-fps", st.fps, [24, 25, 30, 48, 50, 60, 120, 144].map((f) => [f, f + " fps"]), (v) => st.fps = +v)),
         bgRow,
         bgPick,
         goBtn
@@ -4331,7 +4331,7 @@ function openProjectSheet() {
           changeResolution(+v);
           updSize();
         })),
-        row("Frame Rate", "", dd("proj-fps", p.fps, [24, 25, 30, 48, 50, 60, 120].map((f) => [f, f + " fps"]), (v) => {
+        row("Frame Rate", "", dd("proj-fps", p.fps, [24, 25, 30, 48, 50, 60, 120, 144].map((f) => [f, f + " fps"]), (v) => {
           P().fps = +v;
           commit();
         })),
@@ -4557,11 +4557,11 @@ function openExport() {
       opts.format = v;
       upd();
     } }),
-    chips([[480, "480p"], [720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"]].map(([v, t]) => [v, t, "export-res-" + v]), opts.shortSide, (v) => {
+    chips([[480, "480p"], [720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"], [4320, "8K"]].map(([v, t]) => [v, t, "export-res-" + v]), opts.shortSide, (v) => {
       opts.shortSide = v;
       upd();
     }),
-    select({ label: "FPS", value: String(opts.fps), testid: "export-fps", options: [["12", "12"], ["15", "15"], ["24", "24"], ["25", "25"], ["30", "30"], ["48", "48"], ["50", "50"], ["60", "60"], ["120", "120"]], onChange: (v) => {
+    select({ label: "FPS", value: String(opts.fps), testid: "export-fps", options: [["12", "12"], ["15", "15"], ["24", "24"], ["25", "25"], ["30", "30"], ["48", "48"], ["50", "50"], ["60", "60"], ["120", "120"], ["144", "144"]], onChange: (v) => {
       opts.fps = +v;
       upd();
     } }),

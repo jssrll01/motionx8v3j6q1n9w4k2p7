@@ -73,7 +73,7 @@ async function renderFrames(project, { shortSide = 1080, fps = 30, transparent =
     renderer.render(project, t, canvas, { skipMediaSync: true, transparent });
     await each(canvas, i, t);
     onProgress?.((i + 1) / n);
-    if (i % 4 === 3) await new Promise(r => setTimeout(r)); 
+    if (w * h > 2.1e6 || i % 4 === 3) await new Promise(r => setTimeout(r)); 
   }
   syncVideos(project, 0, false);
   return { w, h, errors: renderer.errors };
@@ -115,7 +115,8 @@ async function exportEncoded(project, fmt, opts) {
   for (const c of VCODECS[fmt]) {
     try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate, framerate: fps, ...(alpha ? { alpha: 'keep' } : {}) })).supported) { codec = c; break; } } catch {}
   }
-  if (!codec && fps > 30) return exportEncoded(project, fmt, { ...opts, fps: fps > 60 ? 60 : 30 });
+  if (!codec && shortSide > 2160) return exportEncoded(project, fmt, { ...opts, shortSide: 2160 });
+  if (!codec && fps > 30) return exportEncoded(project, fmt, { ...opts, fps: fps > 120 ? 120 : fps > 60 ? 60 : 30 });
   if (!codec) return exportRealtime(project, { ...opts, format: fmt });
   const lib = fmt === 'mp4' ? await import('./vendor/mp4-muxer.mjs') : await import('./vendor/webm-muxer.mjs');
   
@@ -137,7 +138,7 @@ async function exportEncoded(project, fmt, opts) {
     if (failed) throw failed;
     const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps), alpha: alpha ? 'keep' : 'discard' });
     venc.encode(frame, { keyFrame: i % Math.max(1, Math.round(fps * 2)) === 0 }); frame.close();
-    while (venc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 2));
+    while (venc.encodeQueueSize > (w * h > 4e6 ? 1 : w * h > 2.1e6 ? 3 : 8)) await new Promise(r => setTimeout(r, 2));
   });
   await venc.flush(); venc.close();
   if (failed) throw failed;
@@ -149,6 +150,7 @@ async function exportEncoded(project, fmt, opts) {
       const n = Math.min(N, mixed.length - i), data = new Float32Array(n * 2); data.set(L.subarray(i, i + n), 0); data.set(R.subarray(i, i + n), n);
       const ad = new AudioData({ format: 'f32-planar', sampleRate: mixed.sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(i * 1e6 / mixed.sampleRate), data });
       aenc.encode(ad); ad.close();
+      while (aenc.encodeQueueSize > 16) await new Promise(r => setTimeout(r, 2));
     }
     await aenc.flush(); aenc.close();
     if (failed) throw failed;

@@ -67,3 +67,43 @@ try { store.listProjects().filter(x => x.name === 'Neon Demo').forEach(x => { st
   new MutationObserver(() => { hh.classList.remove('mx-swap'); void hh.offsetWidth; hh.classList.add('mx-swap'); })
     .observe(hh, { childList: true, characterData: true, subtree: true });
 })();
+
+(() => {
+  let list = null;
+  const close = () => { if (list) list.remove(); list = null; };
+  const find = t => {
+    if (!t || !t.closest) return null;
+    const s = t.closest('select'); if (s) return s;
+    const w = t.closest(':has(> select)');
+    if (w && w.querySelectorAll('select').length === 1 && w.getBoundingClientRect().height < 90) return w.querySelector('select');
+    return null;
+  };
+  const open = sel => {
+    close();
+    list = document.createElement('div'); list.className = 'mx-dd-list';
+    [...sel.options].forEach(o => {
+      if (o.hidden) return;
+      const it = document.createElement('button'); it.type = 'button';
+      it.className = 'mx-dd-item' + (o.selected ? ' on' : ''); it.textContent = o.text; it.disabled = o.disabled;
+      it.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); close(); };
+      list.append(it);
+    });
+    (sel.closest('dialog') || document.body).append(list);
+    const r = sel.getBoundingClientRect(), below = innerHeight - r.bottom, h = Math.min(list.scrollHeight, 280);
+    list.style.minWidth = r.width + 'px';
+    list.style.left = Math.max(8, Math.min(r.left, innerWidth - list.offsetWidth - 8)) + 'px';
+    if (below < h + 12 && r.top > below) { list.style.bottom = (innerHeight - r.top + 6) + 'px'; list.style.maxHeight = Math.min(280, r.top - 12) + 'px'; list.classList.add('up'); }
+    else { list.style.top = (r.bottom + 6) + 'px'; list.style.maxHeight = Math.min(280, below - 12) + 'px'; }
+    const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  document.addEventListener('pointerdown', e => {
+    if (list && list.contains(e.target)) return;
+    const s = find(e.target);
+    if (s && !s.disabled && !s.multiple) { e.preventDefault(); e.stopPropagation(); open(s); return; }
+    close();
+  }, true);
+  ['mousedown', 'click'].forEach(t => document.addEventListener(t, e => { if (find(e.target)) e.preventDefault(); }, true));
+  addEventListener('scroll', e => { if (list && !list.contains(e.target)) close(); }, true);
+  addEventListener('resize', close);
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
