@@ -5480,3 +5480,79 @@ function boot() {
   };
 }
 boot();
+
+/* MX_S11: custom dropdown + frame export */
+(() => {
+  const css = document.createElement("style");
+  css.textContent = ".mxs{width:min(92vw,420px);max-height:70vh;overflow:auto;padding:8px;border:0;border-radius:18px;background:#222433;color:#fff}.mxs::backdrop{background:rgba(0,0,0,.55)}.mxs button{display:flex;justify-content:space-between;width:100%;padding:15px 16px;border:0;border-radius:12px;background:none;color:#fff;font:500 15px system-ui;text-align:left}.mxs button.on{background:rgba(0,255,168,.12);color:#00ffa8}.mxs button:disabled{opacity:.4}.mxf{display:flex;gap:8px;margin:10px 0}.mxf button{flex:1;padding:13px;border:1px solid #00ffa8;border-radius:10px;background:none;color:#00ffa8;font:600 14px system-ui}";
+  document.head.append(css);
+  const pick = (sel) => {
+    const d = document.createElement("dialog");
+    d.className = "mxs";
+    [...sel.options].filter((o) => !o.hidden).forEach((o) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.disabled = o.disabled;
+      b.className = o.selected ? "on" : "";
+      b.textContent = o.text + (o.selected ? "  ✓" : "");
+      b.onclick = () => {
+        sel.value = o.value;
+        sel.dispatchEvent(new Event("input", { bubbles: true }));
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        d.close();
+      };
+      d.append(b);
+    });
+    d.onclick = (e) => { e.stopPropagation(); if (e.target === d) d.close(); };
+    d.onclose = () => d.remove();
+    document.body.append(d);
+    d.showModal();
+  };
+  ["mousedown", "click"].forEach((type) => document.addEventListener(type, (e) => {
+    const s = e.target.closest && e.target.closest("select");
+    if (!s || s.disabled || s.multiple) return;
+    e.preventDefault();
+    if (type === "click") { e.stopPropagation(); s.blur(); pick(s); }
+  }, true));
+
+  const save = (mime, ext) => {
+    const p = P();
+    if (!p) return;
+    const raw = document.createElement("canvas");
+    raw.width = p.w;
+    raw.height = p.h;
+    renderer.render(p, S.t, raw);
+    const out = document.createElement("canvas");
+    out.width = raw.width;
+    out.height = raw.height;
+    const x = out.getContext("2d");
+    if (ext === "jpg") { x.fillStyle = "#fff"; x.fillRect(0, 0, out.width, out.height); }
+    x.drawImage(raw, 0, 0);
+    out.toBlob((blob) => {
+      if (!blob) return alert("Could not save frame");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "frame-" + S.t.toFixed(2).replace(".", "_") + "s." + ext;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, mime, 0.95);
+    drawFrame();
+  };
+  const dlg = document.getElementById("dlg");
+  const addButtons = () => {
+    if (dlg.querySelector(".mxf")) return;
+    const render = [...dlg.querySelectorAll("button")].find((b) => b.textContent.trim() === "Render");
+    if (!render) return;
+    const row = document.createElement("div");
+    row.className = "mxf";
+    [["Save frame PNG", "image/png", "png"], ["Save frame JPEG", "image/jpeg", "jpg"]].forEach(([label, mime, ext]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.onclick = () => { try { save(mime, ext); } catch (err) { alert("Frame export failed: " + err.message); } };
+      row.append(b);
+    });
+    render.after(row);
+  };
+  new MutationObserver(addButtons).observe(dlg, { childList: true, subtree: true });
+})();
