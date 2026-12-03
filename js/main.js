@@ -2048,6 +2048,7 @@ function renderTimeline() {
     const pk = L.media && media.get(L.media.id)?.peaks;
     if (pk && (L.type === "audio" || L.type === "video")) clip.prepend(waveCanvas(L, pk));
     bindClip(clip, L);
+    if (sel && L.media && (L.type === "audio" || L.type === "video")) addFadeHandles(clip, L);
     track.append(clip);
     const focus = sel && S.tab === "fx" ? fxEaseTarget(L) : null;
     const times = new Map();
@@ -2349,7 +2350,7 @@ function bindTimelineGestures() {
       return;
     }
     if (G.ptrs.size > 2 || G.pinch) return;
-    const hit = e.target.closest(".kf, .clip, .tl-end-h"), hd = e.target.closest(".tl-hd");
+    const hit = e.target.closest(".fh, .kf, .clip, .tl-end-h"), hd = e.target.closest(".tl-hd");
     const g = G.g = {
       hd,
       id: e.pointerId,
@@ -2367,7 +2368,7 @@ function bindTimelineGestures() {
       g.spec = hit._drag;
       g.isKey = hit.classList.contains("kf");
       g.isTrim = e.target.classList.contains("trim") || hit.classList.contains("tl-end-h");
-      g.armed = g.isTrim && hit.classList.contains("sel") || hit.classList.contains("tl-end-h");
+      g.armed = g.isTrim && hit.classList.contains("sel") || hit.classList.contains("tl-end-h") || hit.classList.contains("fh");
       g.hold = setTimeout(() => {
         if (G.g === g && g.mode === "pending") grab(g, g.lx ?? g.x0);
       }, HOLD_MS);
@@ -2531,6 +2532,35 @@ const snapT = (t) => {
   const f = P().fps;
   return Math.round(t * f) / f;
 };
+function addFadeHandles(clip, L) {
+  const dur = L.end - L.start, m = L.media;
+  if (dur * S.pps < 100) return;
+  const make = (side) => {
+    const key = side === "i" ? "fadeIn" : "fadeOut", other = side === "i" ? "fadeOut" : "fadeIn";
+    const el = h("i", { class: "fh " + side, "data-testid": "fade-handle-" + side, title: side === "i" ? "Drag to set the fade in" : "Drag to set the fade out" });
+    const place = (v) => {
+      el.style[side === "i" ? "left" : "right"] = v * S.pps + "px";
+    };
+    place(m[key] || 0);
+    bindDrag(el, {
+      onStart: () => ({ f0: m[key] || 0 }),
+      onMove: (dt, c) => {
+        if (isLocked(P(), L)) return;
+        const v = Math.max(0, Math.min(Math.max(0, dur - (m[other] || 0)), snapT(c.f0 + (side === "i" ? dt : -dt))));
+        m[key] = +v.toFixed(3);
+        place(v);
+        drawFrame();
+      },
+      onEnd: (moved) => {
+        if (moved && isLocked(P(), L)) toast("Layer is locked");
+        else if (moved) commit();
+        else selectLayer(L.id);
+      }
+    });
+    return el;
+  };
+  clip.append(make("i"), make("o"));
+}
 function bindClip(clip, L) {
   bindDrag(clip, {
     onStart: (e) => ({ mode: e.target.classList.contains("l") ? "l" : e.target.classList.contains("r") ? "r" : "m", s0: L.start, e0: L.end, o0: L.media?.offset, snap: clone(L.keys) }),

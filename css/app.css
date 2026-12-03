@@ -791,3 +791,12 @@ dialog .tgrid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); ga
 
 .clip .flags { position: absolute; right: 12px; bottom: 1px; font: 700 8px/10px system-ui; font-style: normal; padding: 0 3px; border-radius: 3px; background: rgba(0,0,0,.65); color: #fff; pointer-events: none; }
 .lm-it { min-height: 44px; }
+
+.clip .fh { position: absolute; top: 0; bottom: 0; width: 44px; z-index: 4; touch-action: none; cursor: ew-resize; }
+.clip .fh::before { content: ''; position: absolute; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--ac); box-sizing: border-box; }
+.clip .fh::after { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.55); }
+.clip .fh.i::before { left: -6px; }
+.clip .fh.o::before { right: -6px; }
+.clip .fh.i::after { left: 0; }
+.clip .fh.o::after { right: 0; }
+.clip .fh.grabbed::before { box-shadow: 0 0 0 4px rgba(0,255,168,.25); }
