@@ -448,6 +448,7 @@ function migrateFlags(p) {
     L.locked = Boolean(L.locked);
     L.solo = Boolean(L.solo);
     L.muted = Boolean(L.muted);
+    if (L.type === "text") L.caption = Boolean(L.caption);
     if (L.text) {
       L.text.pathId = L.text.pathId || "";
       L.text.pathOffset = L.text.pathOffset || 0;
@@ -621,6 +622,77 @@ function openExpr(L) {
       dlg.close();
       commit();
     } }, "Apply")
+  ));
+}
+function srtSeconds(s) {
+  const m = s.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})/);
+  return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, "0")) / 1000 : NaN;
+}
+function parseSrt(text) {
+  const out = [];
+  for (const block of text.replace(/\uFEFF/g, "").replace(/\r/g, "").split(/\n\s*\n/)) {
+    const lines = block.split("\n"), i = lines.findIndex((l) => l.includes("-->"));
+    if (i < 0) continue;
+    const [a, b] = lines[i].split("-->").map(srtSeconds);
+    const body = lines.slice(i + 1).join("\n").replace(/<[^>]*>/g, "").trim();
+    if (b > a && body) out.push({ a, b, body });
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+function srtTime(t) {
+  const ms = Math.round(t * 1000), two = (n) => String(n).padStart(2, "0");
+  return two(Math.floor(ms / 3600000)) + ":" + two(Math.floor(ms / 60000) % 60) + ":" + two(Math.floor(ms / 1000) % 60) + "," + String(ms % 1000).padStart(3, "0");
+}
+async function importSrt(file) {
+  if (file.size > 1000000) return toast("Subtitle file is too large");
+  const all = parseSrt(await file.text()).filter((c) => c.a < 600), cues = all.slice(0, 200);
+  if (cues.length === 0) return toast("No subtitles found in that file");
+  const p = P(), short = Math.min(p.w, p.h);
+  const made = cues.map((c) => {
+    const L = makeLayer(p, "text", { content: c.body });
+    L.name = c.body.split("\n")[0].slice(0, 18);
+    L.caption = true;
+    L.start = c.a;
+    L.end = Math.min(600, c.b);
+    L.props.y = Math.round(p.h * 0.82);
+    Object.assign(L.text, { size: Math.round(short * 0.055), fill: "#ffffff", stroke: "#000000", strokeW: Math.round(short * 0.01), tracking: 0, boxW: Math.round(p.w * 0.88) });
+    return L;
+  });
+  p.layers.unshift(...made);
+  p.duration = Math.max(p.duration, ...made.map((l) => l.end));
+  S.sel = null;
+  S.multi.clear();
+  S.selKeys.clear();
+  S.tab = null;
+  commit();
+  toast("Added " + made.length + " captions" + (all.length > made.length ? " (limit 200)" : ""));
+}
+function exportSrt() {
+  const texts = P().layers.filter((l) => l.type === "text" && l.visible);
+  const caps = texts.filter((l) => l.caption), list = (caps.length ? caps : texts).slice().sort((a, b) => a.start - b.start);
+  if (list.length === 0) return toast("No text layers to export");
+  const body = list.map((l, i) => (i + 1) + "\n" + srtTime(l.start) + " --> " + srtTime(l.end) + "\n" + String(l.text.content).replace(/\n\s*\n/g, "\n").trim() + "\n").join("\n");
+  const url = URL.createObjectURL(new Blob([body], { type: "application/x-subrip" }));
+  const a = h("a", { href: url, download: (P().name || "motionx").replace(/[^\w-]+/g, "_") + ".srt" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function openSubtitles() {
+  openDialog("Subtitles (SRT)", h("div", { class: "plist" },
+    h("button", { class: "act wide", "data-testid": "srt-import", onclick: () => {
+      const inp = h("input", { type: "file", accept: ".srt,.vtt,text/plain" });
+      inp.onchange = () => {
+        if (inp.files[0] === undefined) return;
+        dlg.close();
+        importSrt(inp.files[0]).catch(() => toast("Could not read that file"));
+      };
+      document.body.append(inp);
+      inp.click();
+      setTimeout(() => inp.remove(), 60000);
+    } }, "Import SRT"),
+    h("button", { class: "act wide", "data-testid": "srt-export", onclick: () => exportSrt() }, "Export SRT")
   ));
 }
 function moveLayer(L, d) {
@@ -3251,7 +3323,8 @@ function sheetContent() {
         }, "add-camera"),
         tile("group", "Empty Group", () => addLayer(makeLayer(P(), "group")), "add-group"),
         tile("nullobj", "Null", () => addLayer(makeLayer(P(), "null")), "add-null"),
-        tile("element", "Element / Project", openElements, "add-element")
+        tile("element", "Element / Project", openElements, "add-element"),
+        tile("text", "Subtitles (SRT)", openSubtitles, "add-srt")
       );
     case "template":
       return h(
