@@ -190,7 +190,10 @@ function repeatKeys(e, ping) {
   if (x > span) x = 2 * span - x;
   return rawAt(e.L, e.prop, a + x);
 }
+let audioProbe = () => 0;
+export function setAudioProbe(fn) { audioProbe = fn; }
 const exprFns = new Map([
+  ['audio', [0, e => audioProbe(e.t)]],
   ['sin', [1, (e, a) => Math.sin(a)]], ['cos', [1, (e, a) => Math.cos(a)]], ['abs', [1, (e, a) => Math.abs(a)]],
   ['floor', [1, (e, a) => Math.floor(a)]], ['round', [1, (e, a) => Math.round(a)]],
   ['min', [2, (e, a, b) => Math.min(a, b)]], ['max', [2, (e, a, b) => Math.max(a, b)]],

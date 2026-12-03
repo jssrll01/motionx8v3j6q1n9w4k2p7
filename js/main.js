@@ -1,3 +1,4 @@
+import { setAudioProbe } from "./state.js";
 import { rawAt, compileExpr } from "./state.js";
 import { soloOK, isLocked } from "./state.js";
 import { newProject, makeLayer, ASPECTS, RESOLUTIONS, sizeFor, ANIM_PROPS, XFORM_PROPS, XFORM3D_PROPS, PROP_META, valueAt, hasKeys, findKey, setKey, removeKey, writeProp, allKeys, shiftLayer, copyKeys, pasteKeys, setStart, setEnd, setSpeed, setReverse, mediaTime, History, clone, uid } from "./state.js";
@@ -604,7 +605,7 @@ function openExpr(L) {
     return { prop, input };
   });
   openDialog("Expressions", h("div", { class: "plist" },
-    h("div", { class: "hint" }, "Examples: wiggle(2, 40)   value + t * 90   loop()   pingpong()   value + sin(time * 3) * 50"),
+    h("div", { class: "hint" }, "Examples: wiggle(2, 40)   value + t * 90   loop()   pingpong()   value + audio() * 80   value + sin(time * 3) * 50"),
     ...rows.map((r) => h("label", {}, PROP_META[r.prop].label, r.input)),
     h("button", { class: "act wide", onclick: () => {
       const next = {};
@@ -788,6 +789,142 @@ function openPresetShare() {
       inp.click();
       setTimeout(() => inp.remove(), 60000);
     } }, "Import Presets")
+  ));
+}
+function audioLevel(t) {
+  const p = P();
+  let out = 0;
+  for (const L of p ? p.layers : []) {
+    if ((L.type !== "audio" && L.type !== "video") || L.visible === false || soloOK(p, L) === false || t < L.start || t >= L.end) continue;
+    const pk = media.get(L.media.id)?.peaks;
+    if (pk) out = Math.max(out, (pk[Math.floor(mediaTime(L, t) * 100)] || 0) * mediaGain(L, t));
+  }
+  return Math.min(1, out);
+}
+setAudioProbe(audioLevel);
+function wavFile(data, rate, name) {
+  const v = new DataView(new ArrayBuffer(44 + data.length * 2));
+  const text = (at, s) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
+  };
+  text(0, "RIFF");
+  v.setUint32(4, 36 + data.length * 2, true);
+  text(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  text(36, "data");
+  v.setUint32(40, data.length * 2, true);
+  for (let i = 0; i < data.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true);
+  return new File([v.buffer], name + ".wav", { type: "audio/wav" });
+}
+async function addSound(data, rate, name, at) {
+  const p = P(), id = uid(), file = wavFile(data, rate, name), dur = data.length / rate;
+  await store.putMedia(id, file);
+  await registerMedia(id, file, "audio");
+  if (P() !== p && P()?.id !== p.id) return;
+  const L = makeLayer(P(), "audio", { mediaId: id, name, mediaDuration: dur });
+  L.start = Math.min(at, 599);
+  L.end = Math.min(600, L.start + dur);
+  P().duration = Math.max(P().duration, L.end);
+  addLayer(L);
+}
+function addEffectSound(kind) {
+  const rate = 22050, len = { click: 0.05, pop: 0.15, beep: 0.25, hit: 0.5, whoosh: 0.7 }[kind];
+  const data = new Float32Array(Math.round(rate * len));
+  let seed = 7, low = 0, phase = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate, u = t / len;
+    seed = (seed * 16807) % 2147483647;
+    const n = seed / 1073741824 - 1;
+    const freq = kind === "pop" ? 700 - 500 * u : kind === "hit" ? 120 - 80 * u : kind === "click" ? 1800 : 880;
+    phase += 2 * Math.PI * freq / rate;
+    low += (n - low) * (0.02 + 0.3 * Math.sin(Math.PI * u));
+    if (kind === "whoosh") data[i] = low * Math.sin(Math.PI * u) * 1.4;
+    else if (kind === "hit") data[i] = (Math.sin(phase) + n * Math.exp(-t * 40)) * Math.exp(-t * 9) * 0.7;
+    else if (kind === "beep") data[i] = Math.sin(phase) * Math.min(1, t * 200, (len - t) * 200) * 0.5;
+    else data[i] = Math.sin(phase) * Math.exp(-u * 6) * Math.min(1, t * 500) * 0.7;
+  }
+  addSound(data, rate, "SFX " + kind, snapT(S.t)).catch(() => toast("Could not add that sound"));
+}
+function openSounds() {
+  openDialog("Sound Effects", h("div", { class: "plist" }, ...["click", "pop", "beep", "hit", "whoosh"].map((k) => h("button", { class: "act wide", "data-testid": "sfx-" + k, onclick: () => {
+    dlg.close();
+    addEffectSound(k);
+  } }, k))));
+}
+let voiceBusy = false;
+async function recordVoice() {
+  if (voiceBusy) return;
+  if (navigator.mediaDevices?.getUserMedia === undefined || typeof MediaRecorder === "undefined") return toast("Recording is not supported in this browser");
+  voiceBusy = true;
+  const at = snapT(S.t), pid = P().id;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (S.playing) togglePlay(false);
+    const rec = new MediaRecorder(stream), chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    const done = new Promise((res) => rec.onstop = res);
+    const stop = h("button", { "data-testid": "voice-stop", style: { position: "fixed", left: "16px", right: "16px", bottom: "24px", minHeight: "56px", zIndex: 99999, background: "#e34829", color: "#fff", border: "0", borderRadius: "10px", font: "700 16px system-ui" }, onclick: () => {
+      if (rec.state !== "inactive") rec.stop();
+    } }, "Recording. Tap to stop (max 60 s)");
+    document.body.append(stop);
+    rec.start();
+    const timer = setTimeout(() => stop.click(), 60000);
+    await done;
+    clearTimeout(timer);
+    stop.remove();
+    stream.getTracks().forEach((t) => t.stop());
+    if (P()?.id !== pid) return toast("Recording discarded because the project changed");
+    const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 22050);
+    const buf = await ac.decodeAudioData(await new Blob(chunks).arrayBuffer());
+    await addSound(buf.getChannelData(0), buf.sampleRate, "Voice-over", at);
+  } catch (e) {
+    console.warn(e);
+    toast(e?.name === "NotAllowedError" ? "Microphone permission was denied" : "Recording failed");
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+    voiceBusy = false;
+  }
+}
+function duckUnder(L, voice) {
+  const pk = media.get(voice.media.id)?.peaks;
+  if (!pk) return toast("That voice layer has no analysed sound yet");
+  const spans = [];
+  for (let t = Math.max(L.start, voice.start); t < Math.min(L.end, voice.end); t += 0.02) {
+    if ((pk[Math.floor(mediaTime(voice, t) * 100)] || 0) * mediaGain(voice, t) < 0.06) continue;
+    const last = spans[spans.length - 1];
+    if (last && t - last[1] < 0.8) last[1] = t;
+    else spans.push([t, t]);
+  }
+  if (spans.length === 0) return toast("No speech-level sound found");
+  const base = L.media.volume ?? 1;
+  delete L.keys["media.volume"];
+  const key = (t, v) => setKey(L, "media.volume", Math.max(L.start, Math.min(L.end, t)), +v.toFixed(3));
+  for (const [a, b] of spans) {
+    key(a - 0.25, base);
+    key(a, base * 0.25);
+    key(b, base * 0.25);
+    key(b + 0.45, base);
+  }
+  commit();
+  toast("Ducked " + spans.length + " section" + (spans.length > 1 ? "s" : ""));
+}
+function openDuck(L) {
+  if (isLocked(P(), L)) return toast("Layer is locked");
+  const list = P().layers.filter((l) => l !== L && (l.type === "audio" || l.type === "video") && Boolean(l.muted) === false);
+  if (list.length === 0) return toast("Add a voice layer first");
+  openDialog("Duck Under Which Voice?", h("div", { class: "plist" },
+    h("div", { class: "hint" }, "This replaces the volume keyframes on the selected layer."),
+    ...list.map((v) => h("button", { class: "act wide", onclick: () => {
+      dlg.close();
+      duckUnder(L, v);
+    } }, v.name))
   ));
 }
 function moveLayer(L, d) {
@@ -3392,6 +3529,8 @@ function sheetContent() {
       return h(
         "div",
         { class: "sh-audio" },
+        h("button", { class: "sh-viewall", "data-testid": "add-voice", onclick: () => recordVoice() }, icon("audio"), h("span", {}, "Record Voice")),
+        h("button", { class: "sh-viewall", "data-testid": "add-sfx", onclick: () => openSounds() }, icon("audio"), h("span", {}, "Sound Effects")),
         h("button", { class: "sh-viewall", "data-testid": "add-audio", onclick: () => $("#fileAudio").click() }, icon("grid"), h("span", {}, "Import Audio")),
         ...mediaSources("audio").map((L) => h(
           "button",
@@ -3641,6 +3780,7 @@ function openLayerMenu() {
     it("Expressions\u2026", "expr", () => openExpr(L)),
     it("Color Wheels\u2026", "wheels", () => openWheels(L)),
     it("Share Presets\u2026", "share-presets", () => openPresetShare()),
+    L.type === "audio" || L.type === "video" ? it("Duck Under Voice\u2026", "duck", () => openDuck(L)) : null,
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),
