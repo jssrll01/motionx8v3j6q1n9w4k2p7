@@ -4,7 +4,9 @@ const IDX = 'motionx.index', PK = id => 'motionx.project.' + id;
 export function listProjects() {
   try { return JSON.parse(localStorage.getItem(IDX) || '[]'); } catch { return []; }
 }
+const __del = new Set();
 export function saveProject(p) {
+  if (p && (__del.has(p.id) || (p.name === 'Untitled' && !(p.layers && p.layers.length)))) return;
   p.modified = Date.now();
   try {
     localStorage.setItem(PK(p.id), JSON.stringify(p));
@@ -19,6 +21,7 @@ export function loadProject(id) { try { return JSON.parse(localStorage.getItem(P
 export function projectBytes(id) { return (localStorage.getItem(PK(id)) || '').length; }
 export function lastProjectId() { return localStorage.getItem('motionx.last'); }
 export function deleteProject(id) {
+  __del.add(id);
   localStorage.removeItem(PK(id));
   localStorage.setItem(IDX, JSON.stringify(listProjects().filter(x => x.id !== id)));
 }
