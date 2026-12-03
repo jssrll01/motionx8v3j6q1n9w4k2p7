@@ -868,7 +868,7 @@ async function addSound(data, rate, name, at) {
   if (P() !== p && P()?.id !== p.id) return;
   const L = makeLayer(P(), "audio", { mediaId: id, name, mediaDuration: dur });
   L.start = Math.min(at, 599);
-  L.end = Math.min(600, L.start + dur);
+  L.end = L.start + dur;
   P().duration = Math.max(P().duration, L.end);
   addLayer(L);
 }
@@ -3269,11 +3269,11 @@ function panelEdit(L) {
         } }, "Fill")
       ),
       ...L.type === "video" ? soundFields(L) : [],
-      L.type === "video" ? N("Offset s", m, "offset", 0, 600, 0.05) : null
+      L.type === "video" ? N("Offset s", m, "offset", 0, Math.max(600, m.duration || 0), 0.05) : null
     ));
   } else if (L.type === "audio") {
     const m = L.media;
-    out.append(section("Audio", h("div", { class: "hint" }, m.duration ? `Source ${tc(m.duration)}` : ""), ...soundFields(L), N("Offset s", m, "offset", 0, 600, 0.05)));
+    out.append(section("Audio", h("div", { class: "hint" }, m.duration ? `Source ${tc(m.duration)}` : ""), ...soundFields(L), N("Offset s", m, "offset", 0, Math.max(600, m.duration || 0), 0.05)));
   }
   return out;
 }
