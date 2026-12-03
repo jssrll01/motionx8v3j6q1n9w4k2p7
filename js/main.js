@@ -418,6 +418,10 @@ function migrateFlags(p) {
     L.locked = Boolean(L.locked);
     L.solo = Boolean(L.solo);
     L.muted = Boolean(L.muted);
+    if (L.shape) {
+      L.shape.morph = L.shape.morph || 0;
+      L.shape.morphTo = L.shape.morphTo || "";
+    }
     L.expr = L.expr || {};
     if (L.media) L.media.ramp = Array.isArray(L.media.ramp) && L.media.ramp.length === 3 ? L.media.ramp : null;
   }
@@ -2508,10 +2512,25 @@ function fieldMakers(L) {
   } });
   return { N, T };
 }
+function morphUI(L) {
+  const s = L.shape;
+  s.morph = s.morph || 0;
+  s.morphTo = s.morphTo || "";
+  const kinds = [["", "Off"], ["rect", "Square"], ["ellipse", "Circle"], ["triangle", "Triangle"], ["star", "Star"], ["polygon", "Polygon"], ["heart", "Heart"], ["cross", "Cross"], ["arrow", "Arrow"], ["flower", "Flower"]];
+  return section(
+    "Shape Morph",
+    chips(kinds.map(([v, t]) => [v, t, "morph-" + (v || "off")]), s.morphTo, (v) => {
+      s.morphTo = v;
+      commit();
+    }),
+    s.morphTo ? keyNum(L, "shape.morph", "Amount", 0, 1, 0.01, "morph-amount") : null
+  );
+}
 function panelStyle(L) {
   const out = h("div", {}), { T } = fieldMakers(L);
   if (L.type === "shape") {
     const s = L.shape;
+    out.append(morphUI(L));
     out.append(section("Fill", T("Fill", s, "fillOn"), keyColor(L, "shape.fill", "Color", "fill-color"), T("Gradient", s, "gradient"), s.gradient ? keyColor(L, "shape.fill2", "Color 2") : null, s.gradient ? keyNum(L, "shape.gradAngle", "Angle", 0, 360) : null));
   } else if (L.type === "text") {
     const tx = L.text;

@@ -100,7 +100,30 @@ export function pathSample(pts, closed, per = 16) {
 
 
 
+function outline(pts, count) {
+  let area = 0;
+  pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; });
+  const list = area < 0 ? pts.slice().reverse() : pts;
+  const lens = list.map((a, i) => { const b = list[(i + 1) % list.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); });
+  const total = lens.reduce((x, y) => x + y, 0) || 1, out = [];
+  let i = 0, done = 0;
+  for (let k = 0; k < count; k++) {
+    const d = total * k / count;
+    while (i < list.length - 1 && done + lens[i] < d) done += lens[i++];
+    const a = list[i], b = list[(i + 1) % list.length], u = lens[i] ? (d - done) / lens[i] : 0;
+    out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+  }
+  let start = 0, best = Infinity;
+  out.forEach((p, j) => { const g = Math.abs(Math.atan2(p[0], -p[1])); if (g < best) { best = g; start = j; } });
+  return out.slice(start).concat(out.slice(0, start));
+}
+const isMorph = s => Boolean(s.morphTo) && s.morph > 0;
 export function shapePoints(s, n = 48) {
+  if (isMorph(s) === false) return basePoints(s, n);
+  const u = Math.min(1, s.morph), a = outline(basePoints(s, 96), 160), b = outline(basePoints({ ...s, kind: s.morphTo }, 96), 160);
+  return a.map((p, i) => [p[0] + (b[i][0] - p[0]) * u, p[1] + (b[i][1] - p[1]) * u]);
+}
+function basePoints(s, n = 48) {
   const w = s.w, h = s.h, rx = w / 2, ry = h / 2, out = [];
   const polar = (fn, m = n, a0 = 0, a1 = Math.PI * 2, close = false) => { for (let i = 0; i < m + (close ? 1 : 0); i++) { const a = a0 + (a1 - a0) * i / m; const r = fn(a); out.push([Math.cos(a) * rx * r, Math.sin(a) * ry * r]); } };
   switch (s.kind) {
@@ -128,6 +151,11 @@ export function shapePoints(s, n = 48) {
 function shapePath(ctx, s) {
   const w = s.w, h = s.h;
   ctx.beginPath();
+  if (isMorph(s)) {
+    shapePoints(s).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+    return;
+  }
   switch (s.kind) {
     case 'ellipse': ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); break;
     case 'ring': ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
@@ -256,6 +284,7 @@ export function layerBounds(L, project, ctx, t) {
 }
 
 function shapePerimeter(s) {
+  if (isMorph(s)) { const q = shapePoints(s); return plen(q.concat([q[0]])); }
   if (s.kind === 'ellipse' || s.kind === 'ring') { const a = s.w / 2, b = s.h / 2, h = ((a - b) / (a + b || 1)) ** 2; return Math.PI * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); }
   if (s.kind === 'rect' || s.kind === undefined) { const r = Math.min(s.radius || 0, s.w / 2, s.h / 2); return 2 * (s.w + s.h) - (8 - 2 * Math.PI) * r; }
   const p = shapePoints(s, 96); return plen(p) + (s.kind !== 'path' || s.closed !== false ? Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) : 0);
