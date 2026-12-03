@@ -180,6 +180,44 @@ async function useLibFont(L, id) {
   L.text.font = "f:" + id;
   commit();
 }
+const GFONTS = ["Roboto", "Open Sans", "Montserrat", "Poppins", "Lato", "Oswald", "Raleway", "Inter", "Nunito", "Playfair Display", "Merriweather", "Bebas Neue", "Anton", "Lobster", "Pacifico", "Dancing Script", "Caveat", "Permanent Marker", "Bangers", "Righteous", "Fredoka", "Baloo 2", "Comfortaa", "Quicksand", "Rubik", "Work Sans", "Barlow", "Archivo Black", "Abril Fatface", "Alfa Slab One", "Cinzel", "Cormorant Garamond", "DM Serif Display", "Josefin Sans", "Kanit", "Lilita One", "Monoton", "Orbitron", "Press Start 2P", "Russo One", "Satisfy", "Shadows Into Light", "Teko", "Titan One", "Ubuntu", "Yanone Kaffeesatz", "Zilla Slab", "Sacramento", "Staatliches", "Bungee"];
+async function fetchGoogleFont(family) {
+  const res = await fetch("https://fonts.googleapis.com/css2?family=" + encodeURIComponent(family).replace(/%20/g, "+") + "&display=swap");
+  if (!res.ok) throw new Error("css");
+  const parts = (await res.text()).split("@font-face");
+  let best = null;
+  for (let i = 1; i < parts.length; i++) if (/\/\*\s*latin\s*\*\/\s*$/.test(parts[i - 1])) best = parts[i];
+  if (!best) best = parts[parts.length - 1];
+  const m = best.match(/url\((https:[^)]+?\.woff2)\)/);
+  if (!m) throw new Error("url");
+  const f = await fetch(m[1]);
+  if (!f.ok) throw new Error("file");
+  const b = await f.blob();
+  if (b.size > 3e6) throw new Error("big");
+  return new File([b], family + ".woff2", { type: "font/woff2" });
+}
+function openGoogleFonts(L) {
+  const input = h("input", { type: "search", placeholder: "Search fonts", autocomplete: "off", "data-testid": "gfont-search", style: { minHeight: "44px", width: "100%" } });
+  const list = h("div", { style: { maxHeight: "50vh", overflowY: "auto" } });
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    list.replaceChildren(...GFONTS.filter((f) => f.toLowerCase().includes(q)).map((f) => h("button", { class: "act wide", "data-testid": "gfont-" + f.toLowerCase().replace(/\s+/g, "-"), style: { minHeight: "44px" }, onclick: async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const file = await fetchGoogleFont(f);
+        dlg.close();
+        await importFont(file, L);
+      } catch (err) {
+        btn.disabled = false;
+        toast(navigator.onLine ? "Could not download that font" : "Go online to download fonts");
+      }
+    } }, f)));
+  };
+  input.oninput = draw;
+  draw();
+  openDialog("Google Fonts", h("div", {}, h("div", { class: "hint" }, "Downloads the font once and saves it on this device. Regular weight only."), input, list));
+}
 function pickFont(L) {
   const inp = h("input", { type: "file", accept: ".ttf,.otf,.woff,.woff2,font/*", "data-testid": "font-file" });
   inp.onchange = () => inp.files[0] && importFont(inp.files[0], L);
@@ -3153,10 +3191,13 @@ function panelEdit(L) {
         label: "Font",
         value: t.font,
         testid: "text-font",
-        options: [...Object.keys(FONTS).map((f) => [f, f]), ...(P().fonts || []).map((f) => ["f:" + f.id, f.name]), ...fontLib().filter((f) => (P().fonts || []).every((x) => x.id !== f.id)).map((f) => ["l:" + f.id, f.name + " (saved)"]), ["+import", "Import Font\u2026"]],
+        options: [...Object.keys(FONTS).map((f) => [f, f]), ...(P().fonts || []).map((f) => ["f:" + f.id, f.name]), ...fontLib().filter((f) => (P().fonts || []).every((x) => x.id !== f.id)).map((f) => ["l:" + f.id, f.name + " (saved)"]), ["+google", "Google Fonts\u2026"], ["+import", "Import Font\u2026"]],
         onChange: (v) => {
           if (v.startsWith("l:")) useLibFont(L, v.slice(2));
-          else if (v === "+import") {
+          else if (v === "+google") {
+            openGoogleFonts(L);
+            renderPanel();
+          } else if (v === "+import") {
             pickFont(L);
             renderPanel();
           } else {
@@ -4946,6 +4987,33 @@ function openProjects() {
 function newProjectFlow() {
   openCreate();
 }
+async function embedComps(p) {
+  const subs = [], seen = new Set(), q = [p];
+  const pack = async (list) => {
+    for (const M of list) if (M.media && !p.media[M.media.id]) {
+      const b = await store.getMedia(M.media.id);
+      if (b) p.media[M.media.id] = await store.blobToDataURL(b);
+    }
+  };
+  while (q.length) {
+    const cur = q.shift();
+    for (const L of cur.layers || []) {
+      if (L.type !== "comp" || !L.comp?.id || seen.has(L.comp.id)) continue;
+      seen.add(L.comp.id);
+      const sub = store.loadProject(L.comp.id);
+      if (!sub) continue;
+      const c = clone(sub);
+      await pack(c.layers || []);
+      for (const f of c.fonts || []) {
+        const b = await store.getMedia(f.id);
+        if (b && !p.media[f.id]) p.media[f.id] = await store.blobToDataURL(b);
+      }
+      subs.push(c);
+      q.push(c);
+    }
+  }
+  if (subs.length) p.subs = subs;
+}
 async function projectFile() {
   const p = clone(P());
   p.media = {};
@@ -4957,6 +5025,7 @@ async function projectFile() {
     const b = await store.getMedia(f.id);
     if (b) p.media[f.id] = await store.blobToDataURL(b);
   }
+  await embedComps(p);
   return new File([JSON.stringify(p)], (p.name || "project").replace(/\W+/g, "_") + ".motionx.json", { type: "application/json" });
 }
 async function shareProject() {
@@ -4991,6 +5060,7 @@ async function exportJSON() {
     const b = await store.getMedia(f.id);
     if (b) p.media[f.id] = await store.blobToDataURL(b);
   }
+  await embedComps(p);
   download(new Blob([JSON.stringify(p)], { type: "application/json" }), (p.name || "project").replace(/\W+/g, "_") + ".motionx.json");
 }
 async function importJSON(file) {
@@ -5002,6 +5072,8 @@ async function importJSON(file) {
       for (const [id, url] of Object.entries(p.media)) await store.putMedia(id, await store.dataURLToBlob(url));
       delete p.media;
     }
+    for (const s of p.subs || []) if (s?.id && s.layers && !store.loadProject(s.id)) store.saveProject(s);
+    delete p.subs;
     p.id = uid();
     setProject(p);
     hideHome();
