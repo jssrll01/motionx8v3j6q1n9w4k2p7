@@ -43,6 +43,7 @@ const selLayer = () => P()?.layers.find((l) => l.id === S.sel) || null;
 const isSub = () => !!S.tab && S.tab !== "add";
 const mode = () => isSub() ? "sub" : S.sel ? "sel" : "none";
 function commit(opts = {}) {
+  mxFit();
   history.push(P());
   scheduleSave();
   if (!opts.silent) refreshAll();
@@ -280,7 +281,7 @@ async function importMediaFile(file) {
     await store.putMedia(id, file);
     const el = await registerMedia(id, file, type);
     const w = type === "image" ? el.naturalWidth : el.videoWidth, hh = type === "image" ? el.naturalHeight : el.videoHeight;
-    addLayer(makeLayer(P(), type, { mediaId: id, w, h: hh, name: file.name.slice(0, 24), mediaDuration: type === "video" ? el.duration : 0 }));
+    addLayer(mxLen(makeLayer(P(), type, { mediaId: id, w, h: hh, name: file.name.slice(0, 24), mediaDuration: type === "video" ? el.duration : 0 }), type === "image" ? 3 : el.duration));
   } catch (e) {
     console.error(e);
     toast("Import failed: " + ((e && e.message) || (e && e.target && e.target.error && e.target.error.message) || (e && e.type) || e));
@@ -292,7 +293,7 @@ async function importAudioFile(file) {
   try {
     await store.putMedia(id, file);
     const el = await registerMedia(id, file, "audio");
-    addLayer(makeLayer(P(), "audio", { mediaId: id, name: file.name.replace(/\.[^.]+$/, "").slice(0, 24), mediaDuration: isFinite(el.duration) ? el.duration : 0 }));
+    addLayer(mxLen(makeLayer(P(), "audio", { mediaId: id, name: file.name.replace(/\.[^.]+$/, "").slice(0, 24), mediaDuration: isFinite(el.duration) ? el.duration : 0 }), el.duration));
   } catch (e) {
     console.error(e);
     toast("Audio import failed");
@@ -5567,3 +5568,15 @@ boot();
 })();
 
 document.head.append(Object.assign(document.createElement("style"), { textContent: ".mxs.mxs-drop::backdrop{background:transparent}.mxs.mxs-drop button{padding:11px 12px;border-radius:7px;font-size:14px}" }));
+
+/* MX_S13: clip lengths and auto project duration */
+function mxLen(L, len) {
+  if (isFinite(len) && len > 0) L.end = Math.min(600, L.start + len);
+  return L;
+}
+function mxFit() {
+  const p = P();
+  if (!p || !p.layers.length) return;
+  p.duration = Math.max(0.5, Math.min(600, Math.max(...p.layers.map((l) => l.end))));
+  if (S.t > p.duration) S.t = p.duration;
+}
