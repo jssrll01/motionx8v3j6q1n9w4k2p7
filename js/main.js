@@ -5507,6 +5507,15 @@ boot();
     d.onclose = () => d.remove();
     document.body.append(d);
     d.showModal();
+    /* MX_S12: anchor list to its button */
+    const r = sel.getBoundingClientRect();
+    const below = innerHeight - r.bottom - 12, above = r.top - 12;
+    Object.assign(d.style, { position: "fixed", margin: "0", inset: "auto", boxSizing: "border-box", width: r.width + "px", maxWidth: "none", left: r.left + "px", padding: "4px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.14)", background: "#33364f", boxShadow: "0 10px 28px rgba(0,0,0,.5)" });
+    const up = below < Math.min(d.scrollHeight, 240) && above > below;
+    d.style.maxHeight = Math.min(300, up ? above : below) + "px";
+    if (up) d.style.bottom = (innerHeight - r.top + 4) + "px";
+    else d.style.top = (r.bottom + 4) + "px";
+    d.classList.add("mxs-drop");
   };
   ["mousedown", "click"].forEach((type) => document.addEventListener(type, (e) => {
     const s = e.target.closest && e.target.closest("select");
@@ -5556,3 +5565,5 @@ boot();
   };
   new MutationObserver(addButtons).observe(dlg, { childList: true, subtree: true });
 })();
+
+document.head.append(Object.assign(document.createElement("style"), { textContent: ".mxs.mxs-drop::backdrop{background:transparent}.mxs.mxs-drop button{padding:11px 12px;border-radius:7px;font-size:14px}" }));
