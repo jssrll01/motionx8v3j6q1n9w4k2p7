@@ -261,7 +261,7 @@ async function exportRealtime(project, { format = 'auto', shortSide = 1080, fps 
       for (const L of vids) {
         const m = media.get(L.media.id);
         if (!m.src) { m.src = audioCtx.createMediaElementSource(m.el); m.gain = audioCtx.createGain(); m.src.connect(m.gain); m.gain.connect(audioCtx.destination); }
-        m.gain.connect(dest); m.el.muted = false; m.gain.gain.value = L.muted ? 0 : L.media.volume ?? 1;
+        m.gain.connect(dest); m.el.muted = false; m.gain.gain.value = L.muted || L.media.ramp ? 0 : L.media.volume ?? 1;
       }
       dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
     } catch (e) { console.warn('audio capture unavailable', e); }

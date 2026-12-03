@@ -1,4 +1,4 @@
-import { soloOK } from './state.js';
+import { soloOK, rampRate } from './state.js';
 
 import { valueAt, evalNs, mediaTime } from './state.js';
 import { loadProject } from './storage.js';
@@ -542,7 +542,7 @@ export class Renderer {
 
 
 export function mediaGain(L, t) {
-  if (L.muted) return 0;
+  if (L.muted || L.media.ramp) return 0;
   const m = L.media, fi = m.fadeIn || 0, fo = m.fadeOut || 0;
   let g = Math.max(0, valueAt(L, 'media.volume', t));
   if (fi > 0 && t - L.start < fi) g *= Math.max(0, (t - L.start) / fi);
@@ -562,7 +562,7 @@ export function syncVideos(project, t, playing) {
   for (const [id, { L, active }] of drive) {
     const m = media.get(id); if (!m || !m.el) continue;
     const v = m.el;
-    const local = mediaTime(L, t), sp = L.media.speed || 1, rev = !!L.media.reverse;
+    const local = mediaTime(L, t), sp = rampRate(L, t), rev = !!L.media.reverse;
     if (!active) { if (!v.paused) v.pause(); continue; }
     if (v.duration && local > v.duration) { if (!v.paused) v.pause(); continue; }
     const g = mediaGain(L, t);

@@ -417,6 +417,7 @@ function migrateFlags(p) {
     L.locked = Boolean(L.locked);
     L.solo = Boolean(L.solo);
     L.muted = Boolean(L.muted);
+    if (L.media) L.media.ramp = Array.isArray(L.media.ramp) && L.media.ramp.length === 3 ? L.media.ramp : null;
   }
 }
 const layerById = (id) => id ? P().layers.find((l) => l.id === id) : null;
@@ -521,6 +522,39 @@ function openStagger() {
     h("button", { class: "act wide", onclick: () => run(true) }, "Bottom layer first")
   ));
 }
+function preCompose() {
+  const p = P();
+  const base = S.multi.size ? p.layers.filter((l) => S.multi.has(l.id)) : selLayer() ? [selLayer()] : [];
+  const set = new Set(base);
+  for (const L of base) for (const m of descendants(L)) if (m.group) set.add(m);
+  const list = p.layers.filter((l) => set.has(l)), ids = new Set(list.map((l) => l.id));
+  if (list.length === 0) return toast("Select layers first");
+  if (list.some((l) => isLocked(p, l))) return toast("Unlock the layers first");
+  if (list.some((l) => ["audio", "video", "camera"].includes(l.type))) return toast("Video, audio and camera layers cannot be pre-composed yet");
+  if (list.some((l) => l.group && ids.has(l.group) === false)) return toast("Select the whole group");
+  if (p.layers.some((l) => l.parent && ids.has(l.id) !== ids.has(l.parent))) return toast("Select parents and children together, or release the link");
+  const t0 = Math.min(...list.map((l) => l.start)), t1 = Math.max(...list.map((l) => l.end));
+  const name = "Pre-comp " + (p.layers.filter((l) => l.type === "comp").length + 1);
+  const inner = list.map((l) => {
+    const c = clone(l);
+    shiftLayer(c, -t0);
+    return c;
+  });
+  const sub = { id: uid(), name, aspect: p.aspect, w: p.w, h: p.h, fps: p.fps, duration: t1 - t0, bg: p.bg, created: Date.now(), modified: Date.now(), layers: inner, version: 1, kind: "element", loop: false, fonts: clone(p.fonts || []) };
+  if (store.saveProject(sub) !== true) return toast("Could not save the pre-comp (storage may be full)");
+  const C = makeLayer(p, "comp", { compId: sub.id, name, w: p.w, h: p.h });
+  C.start = t0;
+  C.end = t1;
+  const at = p.layers.indexOf(list[0]);
+  p.layers = p.layers.filter((l) => ids.has(l.id) === false);
+  p.layers.splice(Math.min(at, p.layers.length), 0, C);
+  S.sel = C.id;
+  S.multi.clear();
+  S.selKeys.clear();
+  S.tab = null;
+  commit();
+  toast("Created " + name);
+}
 function moveLayer(L, d) {
   const ls = P().layers, ix = ls.indexOf(L), j = ix + d;
   if (j < 0 || j >= ls.length) return;
@@ -529,6 +563,7 @@ function moveLayer(L, d) {
   commit();
 }
 function splitAt(L, how) {
+  if (L.media?.ramp) return toast("Turn off the speed ramp before trimming or splitting");
   if (isLocked(P(), L)) return toast("Layer is locked");
   const t = snapT(S.t);
   if (!(t > L.start + 1e-3 && t < L.end - 1e-3)) return toast("Move the playhead over the clip first");
@@ -2545,6 +2580,21 @@ function rulerSlider({ label, value, min, max, step = 10, onInput, onChange, rig
   return row;
 }
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
+function rampUI(L) {
+  const m = L.media;
+  const presets = { off: null, up: [0.5, 1, 2], down: [2, 1, 0.5], hero: [2, 0.3, 2], rush: [0.5, 3, 0.5] };
+  const now = Object.keys(presets).find((k) => JSON.stringify(presets[k]) === JSON.stringify(m.ramp || null)) || "";
+  const part = (label, i) => slider({ label, value: m.ramp[i], min: 0.1, max: 4, step: 0.05, testid: "ramp-" + i, onInput: liveSet((v) => m.ramp[i] = +v), onChange: () => commit() });
+  return section(
+    "Speed Ramp",
+    chips([["off", "Off", "ramp-off"], ["up", "Speed Up", "ramp-up"], ["down", "Slow Down", "ramp-down"], ["hero", "Slow Middle", "ramp-hero"], ["rush", "Fast Middle", "ramp-rush"]], now, (k) => {
+      if (presets[k] && m.reverse) return toast("Turn off Reverse first");
+      m.ramp = presets[k] ? presets[k].slice() : null;
+      commit();
+    }),
+    ...(m.ramp ? [part("Start \u00d7", 0), part("Middle \u00d7", 1), part("End \u00d7", 2), h("div", { class: "hint" }, "Ramped clips are silent. Clip length stays the same.")] : [])
+  );
+}
 function panelSpeed(L) {
   const m = L.media;
   return h(
@@ -2562,7 +2612,8 @@ function panelSpeed(L) {
         commit();
       } })
     ),
-    h("div", { class: "hint" }, "Reversed clips play silently.")
+    h("div", { class: "hint" }, "Reversed clips play silently."),
+    L.type === "video" ? rampUI(L) : null
   );
 }
 function soundFields(L) {
@@ -3322,6 +3373,7 @@ function openLayerMenu() {
       commit();
     }) : null,
     it("Stagger Layers\u2026", "stagger", () => openStagger()),
+    it("Pre-compose", "precomp", () => preCompose()),
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),

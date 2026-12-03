@@ -244,8 +244,18 @@ export function allKeys(L) {
 
 
 const isMedia = L => L.media && (L.type === 'video' || L.type === 'audio');
+export function rampRate(L, t) {
+  const m = L.media, r = m.ramp;
+  if (r === null || r === undefined || m.reverse) return m.speed || 1;
+  const h = (L.end - L.start) / 2 || 1, x = Math.max(0, Math.min(2 * h, t - L.start));
+  return x <= h ? r[0] + (r[1] - r[0]) * x / h : r[1] + (r[2] - r[1]) * (x - h) / h;
+}
 export function mediaTime(L, t) {
   const m = L.media, sp = m.speed || 1;
+  if (m.ramp && m.reverse !== true) {
+    const r = m.ramp, h = (L.end - L.start) / 2 || 1, x = Math.max(0, Math.min(2 * h, t - L.start)), a = Math.min(x, h), b = Math.max(0, x - h);
+    return Math.max(0, (m.offset || 0) + r[0] * a + (r[1] - r[0]) * a * a / (2 * h) + r[1] * b + (r[2] - r[1]) * b * b / (2 * h));
+  }
   return Math.max(0, (m.offset || 0) + (m.reverse ? L.end - t : t - L.start) * sp);
 }
 
