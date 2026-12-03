@@ -495,6 +495,32 @@ function ungroup(g) {
   commit();
   toast("Ungrouped");
 }
+function openStagger() {
+  const p = P();
+  if (p.layers.length < 2) return toast("Add at least 2 layers");
+  const pick = new Set(S.multi.size > 1 ? S.multi : p.layers.filter((l) => !l.group).map((l) => l.id));
+  let step = 0.1;
+  const run = (flip) => {
+    let list = p.layers.filter((l) => pick.has(l.id) && !isLocked(p, l));
+    list = list.filter((l) => !list.some((g) => g !== l && descendants(g).some((m) => m === l && m.group)));
+    if (list.length < 2) return toast("Pick at least 2 unlocked layers");
+    if (flip) list.reverse();
+    list.forEach((L, i) => {
+      const all = [L, ...descendants(L).filter((m) => m.group)];
+      for (const m of all) shiftLayer(m, +(i * step).toFixed(4));
+    });
+    p.duration = Math.min(600, Math.max(p.duration, ...p.layers.map((l) => l.end)));
+    dlg.close();
+    commit();
+    toast("Staggered " + list.length + " layers");
+  };
+  openDialog("Stagger Layers", h("div", { class: "plist" },
+    slider({ label: "Delay (s)", value: step, min: 0.02, max: 2, step: 0.02, testid: "stagger-step", onInput: (v) => step = +v, onChange: (v) => step = +(v ?? step) }),
+    ...p.layers.map((l) => toggle({ label: l.name, value: pick.has(l.id), onChange: (v) => v ? pick.add(l.id) : pick.delete(l.id) })),
+    h("button", { class: "act wide", onclick: () => run(false) }, "Top layer first"),
+    h("button", { class: "act wide", onclick: () => run(true) }, "Bottom layer first")
+  ));
+}
 function moveLayer(L, d) {
   const ls = P().layers, ix = ls.indexOf(L), j = ix + d;
   if (j < 0 || j >= ls.length) return;
@@ -3295,6 +3321,7 @@ function openLayerMenu() {
       L.muted = !L.muted;
       commit();
     }) : null,
+    it("Stagger Layers\u2026", "stagger", () => openStagger()),
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),
