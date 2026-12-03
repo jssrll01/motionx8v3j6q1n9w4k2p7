@@ -151,6 +151,34 @@ async function registerFont(id, blob) {
   await face.load();
   document.fonts.add(face);
 }
+function fontLib() {
+  try {
+    return JSON.parse(localStorage.getItem("motionx.fontlib") || "[]");
+  } catch {
+    return [];
+  }
+}
+function rememberFont(f) {
+  const list = fontLib();
+  if (list.some((x) => x.id === f.id)) return;
+  list.push({ id: f.id, name: f.name });
+  try {
+    localStorage.setItem("motionx.fontlib", JSON.stringify(list));
+  } catch {
+  }
+}
+async function useLibFont(L, id) {
+  const f = fontLib().find((x) => x.id === id), blob = f ? await store.getMedia(id) : null;
+  if (!blob) return toast("That saved font is no longer on this device");
+  try {
+    await registerFont(id, blob);
+  } catch {
+    return toast("That font could not be loaded");
+  }
+  (P().fonts || (P().fonts = [])).push({ id, name: f.name });
+  L.text.font = "f:" + id;
+  commit();
+}
 function pickFont(L) {
   const inp = h("input", { type: "file", accept: ".ttf,.otf,.woff,.woff2,font/*", "data-testid": "font-file" });
   inp.onchange = () => inp.files[0] && importFont(inp.files[0], L);
@@ -167,6 +195,7 @@ async function importFont(file, L) {
   }
   await store.putMedia(id, file);
   (P().fonts || (P().fonts = [])).push({ id, name });
+  rememberFont({ id, name });
   if (L?.type === "text") L.text.font = "f:" + id;
   commit();
   toast("Font added: " + name);
@@ -414,10 +443,15 @@ async function addComp(id) {
   addLayer(makeLayer(P(), "comp", { compId: id, name: sub.name, w: sub.w, h: sub.h, duration: sub.duration }));
 }
 function migrateFlags(p) {
+  for (const f of p.fonts || []) rememberFont(f);
   for (const L of p.layers) {
     L.locked = Boolean(L.locked);
     L.solo = Boolean(L.solo);
     L.muted = Boolean(L.muted);
+    if (L.text) {
+      L.text.pathId = L.text.pathId || "";
+      L.text.pathOffset = L.text.pathOffset || 0;
+    }
     if (L.shape) {
       L.shape.morph = L.shape.morph || 0;
       L.shape.morphTo = L.shape.morphTo || "";
@@ -2526,6 +2560,17 @@ function morphUI(L) {
     s.morphTo ? keyNum(L, "shape.morph", "Amount", 0, 1, 0.01, "morph-amount") : null
   );
 }
+function textPathUI(L) {
+  const tx = L.text, shapes = P().layers.filter((l) => l.type === "shape");
+  return section(
+    "Text on Path",
+    shapes.length ? chips([["", "Off", "tpath-off"], ...shapes.map((l) => [l.id, l.name, "tpath-" + l.id])], tx.pathId || "", (v) => {
+      tx.pathId = v;
+      commit();
+    }) : h("div", { class: "hint" }, "Add a shape layer to use as a path."),
+    tx.pathId ? keyNum(L, "text.pathOffset", "Offset", -1, 1, 0.01, "tpath-offset") : null
+  );
+}
 function panelStyle(L) {
   const out = h("div", {}), { T } = fieldMakers(L);
   if (L.type === "shape") {
@@ -2534,6 +2579,7 @@ function panelStyle(L) {
     out.append(section("Fill", T("Fill", s, "fillOn"), keyColor(L, "shape.fill", "Color", "fill-color"), T("Gradient", s, "gradient"), s.gradient ? keyColor(L, "shape.fill2", "Color 2") : null, s.gradient ? keyNum(L, "shape.gradAngle", "Angle", 0, 360) : null));
   } else if (L.type === "text") {
     const tx = L.text;
+    out.append(textPathUI(L));
     out.append(section("Color", keyColor(L, "text.fill", "Fill", "fill-color"), T("Gradient", tx, "gradient"), tx.gradient ? keyColor(L, "text.fill2", "Color 2") : null, tx.gradient ? keyNum(L, "text.gradAngle", "Angle", 0, 360) : null));
   } else if (L.type === "solid") {
     const s = L.solid;
@@ -2795,9 +2841,10 @@ function panelEdit(L) {
         label: "Font",
         value: t.font,
         testid: "text-font",
-        options: [...Object.keys(FONTS).map((f) => [f, f]), ...(P().fonts || []).map((f) => ["f:" + f.id, f.name]), ["+import", "Import Font\u2026"]],
+        options: [...Object.keys(FONTS).map((f) => [f, f]), ...(P().fonts || []).map((f) => ["f:" + f.id, f.name]), ...fontLib().filter((f) => (P().fonts || []).every((x) => x.id !== f.id)).map((f) => ["l:" + f.id, f.name + " (saved)"]), ["+import", "Import Font\u2026"]],
         onChange: (v) => {
-          if (v === "+import") {
+          if (v.startsWith("l:")) useLibFont(L, v.slice(2));
+          else if (v === "+import") {
             pickFont(L);
             renderPanel();
           } else {

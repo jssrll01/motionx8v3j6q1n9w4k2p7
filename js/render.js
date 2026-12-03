@@ -290,6 +290,45 @@ function shapePerimeter(s) {
   const p = shapePoints(s, 96); return plen(p) + (s.kind !== 'path' || s.closed !== false ? Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) : 0);
 }
 
+function textOnPath(ctx, tx, m, shape) {
+  const pts = shapePoints(shape, 96), closed = shape.kind !== 'path' || shape.closed !== false;
+  if (pts.length < 2) return;
+  if (closed) pts.push(pts[0]);
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (total <= 0) return;
+  const text = m.lines.join(' ');
+  const chars = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), x => x.segment) : Array.from(text);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.textAlign = 'center';
+  const base = ctx.globalAlpha, gap = (tx.tracking || 0) * tx.size;
+  let pos = (tx.pathOffset || 0) * total, gi = 0;
+  for (const ch of chars) {
+    const w = ctx.measureText(ch).width;
+    let d = pos + w / 2;
+    pos += w + gap;
+    const alpha = tx.alpha ? tx.alpha[gi] ?? 1 : 1, T = tx.chars?.[gi];
+    gi++;
+    if (closed) d = ((d % total) + total) % total;
+    else if (d < 0 || d > total) continue;
+    let i = 0;
+    while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+    const a = pts[i], b = pts[i + 1], u = lens[i] ? d / lens[i] : 0;
+    ctx.save();
+    ctx.globalAlpha = base * Math.max(0, Math.min(1, alpha * (T ? T.op : 1)));
+    ctx.translate(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+    ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    if (T) {
+      ctx.translate(T.dx || 0, T.dy || 0);
+      ctx.rotate((T.rot || 0) * D);
+      ctx.scale(T.sc ?? 1, T.sc ?? 1);
+    }
+    if (tx.strokeW > 0) { ctx.lineWidth = tx.strokeW; ctx.strokeStyle = tx.stroke; ctx.lineJoin = 'round'; ctx.strokeText(ch, 0, 0); }
+    ctx.fillStyle = tx.fill;
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+  }
+}
 function drawContent(ctx, L, project, ev = {}) {
   switch (L.type) {
     case 'comp': { const sub = compProject(L.comp.id); if (ev.gimg && sub) ctx.drawImage(ev.gimg, -sub.w / 2, -sub.h / 2, sub.w, sub.h); break; }
@@ -324,7 +363,10 @@ function drawContent(ctx, L, project, ev = {}) {
     case 'text': {
       const tx = ev.tx || L.text, m = textLayout(ctx, tx);
       ctx.textBaseline = 'middle';
-      if (!tx.alpha && !tx.chars) {
+      const guide = tx.pathId ? project.layers.find(l => l.id === tx.pathId && l.type === 'shape') : null;
+      if (guide) {
+        textOnPath(ctx, tx, m, evalNs(guide, 'shape', lastT));
+      } else if (!tx.alpha && !tx.chars) {
         ctx.textAlign = tx.align;
         const x = tx.align === 'left' ? -m.w / 2 : tx.align === 'right' ? m.w / 2 : 0;
         m.lines.forEach((ln, i) => {
