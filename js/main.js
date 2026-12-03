@@ -591,7 +591,7 @@ function openStagger() {
       const all = [L, ...descendants(L).filter((m) => m.group)];
       for (const m of all) shiftLayer(m, +(i * step).toFixed(4));
     });
-    p.duration = Math.min(600, Math.max(p.duration, ...p.layers.map((l) => l.end)));
+    p.duration = Math.max(p.duration, ...p.layers.map((l) => l.end));
     dlg.close();
     commit();
     toast("Staggered " + list.length + " layers");
@@ -2637,7 +2637,7 @@ function bindEnd(el) {
   bindDrag(el, {
     onStart: () => ({ d0: P().duration }),
     onMove: (dt, c) => {
-      P().duration = Math.max(0.5, Math.min(600, snapT(c.d0 + dt)));
+      P().duration = Math.max(0.5, snapT(c.d0 + dt));
       placeEnd();
       setExtent(P().duration + viewT());
     },
@@ -4912,9 +4912,9 @@ function openProjectSheet() {
       if (!root.classList.contains("show")) root.hidden = true;
     }, 220);
   };
-  const dur = h("input", { type: "number", class: "cr-num", min: 0.5, max: 600, step: 0.5, value: p.duration, "data-testid": "duration", inputmode: "decimal" });
+  const dur = h("input", { type: "number", class: "cr-num", min: 0.5, step: 0.5, value: p.duration, "data-testid": "duration", inputmode: "decimal" });
   dur.onchange = () => {
-    const v = Math.max(0.5, Math.min(600, +dur.value || p.duration));
+    const v = Math.max(0.5, +dur.value || p.duration);
     P().duration = v;
     S.t = Math.min(S.t, v);
     commit();
@@ -5571,12 +5571,12 @@ document.head.append(Object.assign(document.createElement("style"), { textConten
 
 /* MX_S13: clip lengths and auto project duration */
 function mxLen(L, len) {
-  if (isFinite(len) && len > 0) L.end = Math.min(600, L.start + len);
+  if (isFinite(len) && len > 0) L.end = L.start + len;
   return L;
 }
 function mxFit() {
   const p = P();
   if (!p || !p.layers.length) return;
-  p.duration = Math.max(0.5, Math.min(600, Math.max(...p.layers.map((l) => l.end))));
+  p.duration = Math.max(0.5, ...p.layers.map((l) => l.end));
   if (S.t > p.duration) S.t = p.duration;
 }
