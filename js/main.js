@@ -1,3 +1,4 @@
+import { soloOK, isLocked } from "./state.js";
 import { newProject, makeLayer, ASPECTS, RESOLUTIONS, sizeFor, ANIM_PROPS, XFORM_PROPS, XFORM3D_PROPS, PROP_META, valueAt, hasKeys, findKey, setKey, removeKey, writeProp, allKeys, shiftLayer, copyKeys, pasteKeys, setStart, setEnd, setSpeed, setReverse, mediaTime, History, clone, uid } from "./state.js";
 import { EASE_PRESETS, makeEase, applyEase } from "./easing.js";
 import { EFFECTS, makeEffect, migrateProject, migrateLayer, searchEffects, presetsFor, applyPreset } from "./effects.js";
@@ -230,6 +231,7 @@ async function importAudioFile(file) {
 }
 function setProject(p, { resetHistory = true } = {}) {
   migrateProject(p);
+  migrateFlags(p);
   closeBrowser();
   S.project = p;
   S.sel = null;
@@ -323,6 +325,7 @@ function duplicateLayer(L) {
 }
 function deleteLayer(L) {
   if (!L) return;
+  if (isLocked(P(), L)) return toast("Layer is locked");
   const ls = P().layers, gone = new Set([L.id, ...descendants(L).filter((m) => m.group).map((m) => m.id)]);
   for (const m of ls) if (!gone.has(m.id) && gone.has(m.parent)) reparent(m, null);
   P().layers = ls.filter((m) => !gone.has(m.id));
@@ -409,6 +412,13 @@ async function addComp(id) {
   await hydrateMedia(sub, 1);
   addLayer(makeLayer(P(), "comp", { compId: id, name: sub.name, w: sub.w, h: sub.h, duration: sub.duration }));
 }
+function migrateFlags(p) {
+  for (const L of p.layers) {
+    L.locked = Boolean(L.locked);
+    L.solo = Boolean(L.solo);
+    L.muted = Boolean(L.muted);
+  }
+}
 const layerById = (id) => id ? P().layers.find((l) => l.id === id) : null;
 function descendants(L) {
   const out = [], walk = (id) => {
@@ -493,6 +503,7 @@ function moveLayer(L, d) {
   commit();
 }
 function splitAt(L, how) {
+  if (isLocked(P(), L)) return toast("Layer is locked");
   const t = snapT(S.t);
   if (!(t > L.start + 1e-3 && t < L.end - 1e-3)) return toast("Move the playhead over the clip first");
   if (how === "start") setStart(L, t);
@@ -985,7 +996,7 @@ function hitTest(px, py) {
   const ctx = view.getContext("2d");
   let fullHit = null;
   for (const L of P().layers) {
-    if (!L.visible || L.locked || L.type === "adjust" || L.type === "audio" || S.t < L.start || S.t >= L.end) continue;
+    if (!L.visible || !soloOK(P(), L) || isLocked(P(), L) || L.type === "adjust" || L.type === "audio" || S.t < L.start || S.t >= L.end) continue;
     const tr = evalTransform(L, S.t), b = layerBounds(L, P(), ctx);
     const [lx, ly] = toLocal(L, px, py);
     const pad = 12 / (viewScale * (tr.scale || 1));
@@ -1550,13 +1561,14 @@ function renderTimeline() {
     const clip = h(
       "div",
       {
-        class: "clip t-" + L.type + (sel ? " sel" : "") + (msel ? " msel" : "") + (L.visible ? "" : " hidden") + (strip.backgroundImage ? " strip" : "") + (L.tag ? " tagged" + (isLight(L.tag) ? " lt" : "") : ""),
+        class: "clip t-" + L.type + (sel ? " sel" : "") + (msel ? " msel" : "") + (L.visible && soloOK(p, L) ? "" : " hidden") + (strip.backgroundImage ? " strip" : "") + (L.tag ? " tagged" + (isLight(L.tag) ? " lt" : "") : ""),
         "data-tag": L.tag || null,
         style: { left: L.start * S.pps + "px", width: Math.max(4, (L.end - L.start) * S.pps) + "px", ...strip, ...tag }
       },
       h("b", { class: "trim l" }),
       h("span", { class: "cn" }, strip.backgroundImage ? "" : L.name),
-      h("b", { class: "trim r" })
+      h("b", { class: "trim r" }),
+      L.solo || L.muted || L.locked ? h("em", { class: "flags" }, [L.solo ? "SOLO" : "", L.muted ? "MUTE" : "", L.locked ? "LOCK" : ""].filter(Boolean).join(" ")) : null
     );
     const pk = L.media && media.get(L.media.id)?.peaks;
     if (pk && (L.type === "audio" || L.type === "video")) clip.prepend(waveCanvas(L, pk));
@@ -2048,6 +2060,7 @@ function bindClip(clip, L) {
   bindDrag(clip, {
     onStart: (e) => ({ mode: e.target.classList.contains("l") ? "l" : e.target.classList.contains("r") ? "r" : "m", s0: L.start, e0: L.end, o0: L.media?.offset, snap: clone(L.keys) }),
     onMove: (dt, c) => {
+      if (isLocked(P(), L)) return;
       if (c.mode === "l") {
         L.start = c.s0;
         if (L.media) L.media.offset = c.o0;
@@ -2069,7 +2082,8 @@ function bindClip(clip, L) {
       drawFrame();
     },
     onEnd: (moved) => {
-      if (moved) commit();
+      if (moved && isLocked(P(), L)) toast("Layer is locked");
+      else if (moved) commit();
       else selectLayer(L.id);
     }
   });
@@ -3258,6 +3272,18 @@ function openLayerMenu() {
       L.locked = !L.locked;
       commit();
     }),
+    it(L.solo ? "Unsolo Layer" : "Solo Layer", "solo", () => {
+      L.solo = !L.solo;
+      commit();
+    }),
+    P().layers.some((l) => l.solo) ? it("Clear All Solo", "unsolo", () => {
+      for (const l of P().layers) l.solo = false;
+      commit();
+    }) : null,
+    L.type === "audio" || L.type === "video" ? it(L.muted ? "Unmute Layer" : "Mute Layer", "mute", () => {
+      L.muted = !L.muted;
+      commit();
+    }) : null,
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),

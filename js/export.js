@@ -1,3 +1,4 @@
+import { soloOK } from './state.js';
 
 
 
@@ -81,7 +82,7 @@ async function renderFrames(project, { shortSide = 1080, fps = 30, transparent =
 
 
 async function mixAudio(project, rate = 48000) {
-  const layers = project.layers.filter(L => (L.type === 'audio' || L.type === 'video') && L.visible && media.get(L.media.id)?.url && L.start < project.duration);
+  const layers = project.layers.filter(L => (L.type === 'audio' || L.type === 'video') && L.visible && !L.muted && soloOK(project, L) && media.get(L.media.id)?.url && L.start < project.duration);
   if (!layers.length) return null;
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = new OAC(2, Math.ceil(project.duration * rate), rate);
@@ -108,7 +109,7 @@ async function mixAudio(project, rate = 48000) {
 }
 
 async function mixAudioChunks(project, rate = 48000) {
-  const layers = project.layers.filter(L => (L.type === 'audio' || L.type === 'video') && L.visible && media.get(L.media.id)?.url && L.start < project.duration);
+  const layers = project.layers.filter(L => (L.type === 'audio' || L.type === 'video') && L.visible && !L.muted && soloOK(project, L) && media.get(L.media.id)?.url && L.start < project.duration);
   if (!layers.length) return null;
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const dctx = new OAC(2, 1, rate);
@@ -260,7 +261,7 @@ async function exportRealtime(project, { format = 'auto', shortSide = 1080, fps 
       for (const L of vids) {
         const m = media.get(L.media.id);
         if (!m.src) { m.src = audioCtx.createMediaElementSource(m.el); m.gain = audioCtx.createGain(); m.src.connect(m.gain); m.gain.connect(audioCtx.destination); }
-        m.gain.connect(dest); m.el.muted = false; m.gain.gain.value = L.media.volume ?? 1;
+        m.gain.connect(dest); m.el.muted = false; m.gain.gain.value = L.muted ? 0 : L.media.volume ?? 1;
       }
       dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
     } catch (e) { console.warn('audio capture unavailable', e); }

@@ -1,3 +1,4 @@
+import { soloOK } from './state.js';
 
 import { valueAt, evalNs, mediaTime } from './state.js';
 import { loadProject } from './storage.js';
@@ -382,7 +383,7 @@ export class Renderer {
   }
   
   _stack(ctx, Ls, t, s, W, H, project, depth) {
-    const live = L => L.visible && t >= L.start && t < L.end && L.type !== 'audio' && L.type !== 'null' && L.type !== 'camera';
+    const live = L => L.visible && soloOK(project, L) && t >= L.start && t < L.end && L.type !== 'audio' && L.type !== 'null' && L.type !== 'camera';
     const canClip = L => L.type !== 'adjust' && L.type !== 'audio' && L.type !== 'null';
     const pool = this.pool || (this.pool = []);
     const canvasAt = k => { const c = pool[k] || (pool[k] = document.createElement('canvas')); this._size(c, W, H);
@@ -541,6 +542,7 @@ export class Renderer {
 
 
 export function mediaGain(L, t) {
+  if (L.muted) return 0;
   const m = L.media, fi = m.fadeIn || 0, fo = m.fadeOut || 0;
   let g = Math.max(0, valueAt(L, 'media.volume', t));
   if (fi > 0 && t - L.start < fi) g *= Math.max(0, (t - L.start) / fi);
@@ -554,7 +556,7 @@ export function syncVideos(project, t, playing) {
   const drive = new Map();
   for (const L of project.layers) {
     if (L.type !== 'video' && L.type !== 'audio') continue;
-    const active = L.visible && t >= L.start && t < L.end;
+    const active = L.visible && soloOK(project, L) && t >= L.start && t < L.end;
     if (active || !drive.has(L.media.id)) drive.set(L.media.id, { L, active });
   }
   for (const [id, { L, active }] of drive) {

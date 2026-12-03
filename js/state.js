@@ -55,7 +55,7 @@ const nextColor = () => NEON[(colorIx++) % NEON.length];
 
 function baseLayer(p, type, name) {
   return {
-    id: uid(), type, name, visible: true, locked: false,
+    id: uid(), type, name, visible: true, locked: false, solo: false, muted: false,
     start: 0, end: p.duration, blend: 'normal',
     props: { x: p.w / 2, y: p.h / 2, scale: 1, rotation: 0, opacity: 1 },
     keys: {}, effects: [],
@@ -297,4 +297,27 @@ export class History {
   undo() { if (!this.canUndo()) return null; this.ix--; return JSON.parse(this.stack[this.ix]); }
   redo() { if (!this.canRedo()) return null; this.ix++; return JSON.parse(this.stack[this.ix]); }
   reset(state) { this.stack = []; this.ix = -1; this.push(state); }
+}
+
+export function soloOK(p, L) {
+  if (p.layers.some(l => l.solo) === false) return true;
+  let c = L, n = 0;
+  while (c && n++ < 10) {
+    if (c.solo) return true;
+    const g = c.group;
+    c = g ? p.layers.find(l => l.id === g) : null;
+  }
+  return L.type === 'group' && p.layers.some(m => m.group === L.id && soloInside(p, m, 0));
+}
+function soloInside(p, L, d) {
+  return Boolean(L.solo) || (d < 10 && p.layers.some(m => m.group === L.id && soloInside(p, m, d + 1)));
+}
+export function isLocked(p, L) {
+  let c = L, n = 0;
+  while (c && n++ < 10) {
+    if (c.locked) return true;
+    const g = c.group;
+    c = g ? p.layers.find(l => l.id === g) : null;
+  }
+  return false;
 }
