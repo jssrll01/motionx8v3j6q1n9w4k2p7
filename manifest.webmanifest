@@ -1,6 +1,6 @@
 {
-  "name": "motionx",
-  "short_name": "motionx",
+  "name": "MOTIONX",
+  "short_name": "MOTIONX",
   "description": "Mobile-first motion graphics editor: layers, keyframes, easing, effects, export.",
   "start_url": "./",
   "scope": "./",

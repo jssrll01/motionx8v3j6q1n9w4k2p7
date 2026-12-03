@@ -115,6 +115,7 @@ async function exportEncoded(project, fmt, opts) {
   for (const c of VCODECS[fmt]) {
     try { if ((await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate, framerate: fps, ...(alpha ? { alpha: 'keep' } : {}) })).supported) { codec = c; break; } } catch {}
   }
+  if (!codec && fps > 30) return exportEncoded(project, fmt, { ...opts, fps: fps > 60 ? 60 : 30 });
   if (!codec) return exportRealtime(project, { ...opts, format: fmt });
   const lib = fmt === 'mp4' ? await import('./vendor/mp4-muxer.mjs') : await import('./vendor/webm-muxer.mjs');
   

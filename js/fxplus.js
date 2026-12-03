@@ -39,7 +39,7 @@ try { store.listProjects().filter(x => x.name === 'Neon Demo').forEach(x => { st
     else { list.style.top = (r.bottom + 6) + 'px'; list.style.maxHeight = Math.min(260, below - 12) + 'px'; }
     const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   };
-  const enhance = sel => {
+  const enhance = sel => { return;
     if (sel.dataset.mx || sel.multiple || sel.size > 1) return;
     sel.dataset.mx = '1';
     const w = sel.offsetWidth, b = document.createElement('button');
