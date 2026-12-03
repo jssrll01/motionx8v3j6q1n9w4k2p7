@@ -1055,6 +1055,7 @@ stage.addEventListener("pointerdown", (e) => {
     gesture = null;
     return;
   }
+  if ((S.tab === "draw" || S.tab === "points") && L && isLocked(P(), L)) return toast("Layer is locked");
   if (S.tab === "draw" && L?.type === "draw") {
     if (ptrs.size > 1) {
       if (gesture?.mode === "stroke") {
@@ -1140,6 +1141,7 @@ stage.addEventListener("pointermove", (e) => {
     return;
   }
   const { L } = gesture;
+  if (L && isLocked(P(), L)) return;
   if (gesture.mode === "stroke") {
     const lp = toLocal(L, px, py), last = gesture.st.pts[gesture.st.pts.length - 1];
     if (Math.hypot(lp[0] - last[0], lp[1] - last[1]) > 2 / viewScale) {
@@ -2205,6 +2207,11 @@ function renderPanel() {
     default:
       content = h("div");
   }
+  if (L && isLocked(P(), L) && ["style", "edit", "border", "fx", "blend", "ease", "presets", "speed", "points", "draw"].includes(S.tab)) {
+    content = need("Layer is locked. Unlock it to edit.");
+    left = [];
+    right = null;
+  }
   const body = h("div", { id: "panelBody", class: "sub-body" + (S.tab === "points" || S.tab === "draw" || S.tab === "ease" ? " tool" : "") + (S.tab === "fx" ? " fxbody" : "") + (S.tab === "ease" ? " ezbody" : "") }, content);
   panel.replaceChildren(h(
     "div",
@@ -2270,6 +2277,7 @@ function propKeyState(L, prop) {
   return findKey(L, prop, S.t) ? 2 : hasKeys(L, prop) ? 1 : 0;
 }
 const keyToggle = (L, prop) => ({ state: propKeyState(L, prop), toggle: () => {
+  if (isLocked(P(), L)) return toast("Layer is locked");
   const q = findKey(L, prop, S.t);
   if (q) removeKey(L, prop, q.id);
   else setKey(L, prop, S.t, valueAt(L, prop, S.t));
