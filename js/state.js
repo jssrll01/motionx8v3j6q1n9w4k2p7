@@ -55,7 +55,7 @@ const nextColor = () => NEON[(colorIx++) % NEON.length];
 
 function baseLayer(p, type, name) {
   return {
-    id: uid(), type, name, visible: true, locked: false, solo: false, muted: false,
+    id: uid(), type, name, visible: true, locked: false, solo: false, muted: false, expr: {},
     start: 0, end: p.duration, blend: 'normal',
     props: { x: p.w / 2, y: p.h / 2, scale: 1, rotation: 0, opacity: 1 },
     keys: {}, effects: [],
@@ -175,7 +175,92 @@ export function lerpV(a, b, e) {
   }
   return e >= 1 ? b : a; 
 }
+const exprCache = new Map();
+function noise(x, seed) {
+  const hash = n => { const v = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  const i = Math.floor(x), u = x - i, k = u * u * (3 - 2 * u);
+  return hash(i) + (hash(i + 1) - hash(i)) * k;
+}
+function repeatKeys(e, ping) {
+  const ks = e.L.keys[e.prop];
+  if (ks === undefined || ks.length < 2) return e.value;
+  const a = ks[0].t, span = ks[ks.length - 1].t - a;
+  if (span <= 0 || e.t <= a + span) return e.value;
+  let x = (e.t - a) % (ping ? 2 * span : span);
+  if (x > span) x = 2 * span - x;
+  return rawAt(e.L, e.prop, a + x);
+}
+const exprFns = new Map([
+  ['sin', [1, (e, a) => Math.sin(a)]], ['cos', [1, (e, a) => Math.cos(a)]], ['abs', [1, (e, a) => Math.abs(a)]],
+  ['floor', [1, (e, a) => Math.floor(a)]], ['round', [1, (e, a) => Math.round(a)]],
+  ['min', [2, (e, a, b) => Math.min(a, b)]], ['max', [2, (e, a, b) => Math.max(a, b)]],
+  ['clamp', [3, (e, a, b, c) => Math.min(c, Math.max(b, a))]],
+  ['wiggle', [2, (e, f, amp) => e.value + noise(e.t * f, e.seed) * amp]],
+  ['loop', [0, e => repeatKeys(e, false)]], ['pingpong', [0, e => repeatKeys(e, true)]],
+]);
+export function compileExpr(src) {
+  if (src.length > 200) throw new Error('Too long');
+  const tk = src.toLowerCase().match(/\d*\.?\d+|[a-z]+|\S/g) || [];
+  let i = 0;
+  const need = c => { if (tk[i++] !== c) throw new Error('Expected ' + c); };
+  const sum = () => {
+    let a = product();
+    while (tk[i] === '+' || tk[i] === '-') {
+      const op = tk[i++], l = a, r = product();
+      a = op === '+' ? e => l(e) + r(e) : e => l(e) - r(e);
+    }
+    return a;
+  };
+  const product = () => {
+    let a = unit();
+    while (tk[i] === '*' || tk[i] === '/' || tk[i] === '%') {
+      const op = tk[i++], l = a, r = unit();
+      a = op === '*' ? e => l(e) * r(e) : op === '/' ? e => l(e) / r(e) : e => l(e) % r(e);
+    }
+    return a;
+  };
+  const unit = () => {
+    const w = tk[i++];
+    if (w === '-') { const a = unit(); return e => -a(e); }
+    if (w === '(') { const a = sum(); need(')'); return a; }
+    if (/^\d*\.?\d+$/.test(w || '')) { const n = Number(w); return () => n; }
+    if (w === 'value') return e => e.value;
+    if (w === 't') return e => e.t - e.L.start;
+    if (w === 'time') return e => e.t;
+    if (w === 'pi') return () => Math.PI;
+    const def = exprFns.get(w);
+    if (def === undefined) throw new Error('Unknown word: ' + (w || 'end'));
+    need('(');
+    const args = [];
+    while (tk[i] !== ')') {
+      args.push(sum());
+      if (tk[i] === ')') break;
+      need(',');
+    }
+    need(')');
+    if (args.length !== def[0]) throw new Error(w + ' needs ' + def[0] + ' values');
+    return e => def[1](e, ...args.map(a => a(e)));
+  };
+  const out = sum();
+  if (i !== tk.length) throw new Error('Unexpected ' + tk[i]);
+  return out;
+}
 export function valueAt(L, prop, t) {
+  const value = rawAt(L, prop, t), src = L.expr?.[prop];
+  if (typeof src !== 'string' || src === '') return value;
+  let fn = exprCache.get(src);
+  if (fn === undefined) {
+    try { fn = compileExpr(src); } catch { fn = null; }
+    if (exprCache.size > 200) exprCache.clear();
+    exprCache.set(src, fn);
+  }
+  if (fn === null) return value;
+  let seed = 0;
+  for (const c of L.id + prop) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
+  const v = fn({ L, prop, t, value, seed });
+  return Number.isFinite(v) ? v : value;
+}
+export function rawAt(L, prop, t) {
   const ks = L.keys[prop];
   if (!ks || !ks.length) return baseGet(L, prop);
   if (t <= ks[0].t) return ks[0].v;
@@ -216,6 +301,7 @@ export function removeKey(L, prop, id) {
 
 
 export function writeProp(L, prop, t, v) {
+  if (L.expr?.[prop]) v = rawAt(L, prop, t) + (v - valueAt(L, prop, t));
   if (hasKeys(L, prop)) setKey(L, prop, t, v); else baseSet(L, prop, v);
 }
 

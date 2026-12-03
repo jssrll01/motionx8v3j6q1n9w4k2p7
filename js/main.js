@@ -1,3 +1,4 @@
+import { rawAt, compileExpr } from "./state.js";
 import { soloOK, isLocked } from "./state.js";
 import { newProject, makeLayer, ASPECTS, RESOLUTIONS, sizeFor, ANIM_PROPS, XFORM_PROPS, XFORM3D_PROPS, PROP_META, valueAt, hasKeys, findKey, setKey, removeKey, writeProp, allKeys, shiftLayer, copyKeys, pasteKeys, setStart, setEnd, setSpeed, setReverse, mediaTime, History, clone, uid } from "./state.js";
 import { EASE_PRESETS, makeEase, applyEase } from "./easing.js";
@@ -417,6 +418,7 @@ function migrateFlags(p) {
     L.locked = Boolean(L.locked);
     L.solo = Boolean(L.solo);
     L.muted = Boolean(L.muted);
+    L.expr = L.expr || {};
     if (L.media) L.media.ramp = Array.isArray(L.media.ramp) && L.media.ramp.length === 3 ? L.media.ramp : null;
   }
 }
@@ -554,6 +556,34 @@ function preCompose() {
   S.tab = null;
   commit();
   toast("Created " + name);
+}
+function openExpr(L) {
+  if (isLocked(P(), L)) return toast("Layer is locked");
+  const rows = ["x", "y", "scale", "rotation", "opacity"].map((prop) => {
+    const input = h("input", { type: "text", "data-testid": "expr-" + prop, placeholder: "empty = off", autocapitalize: "off", autocomplete: "off", spellcheck: "false", style: { minHeight: "44px", width: "100%" } });
+    input.value = L.expr?.[prop] || "";
+    return { prop, input };
+  });
+  openDialog("Expressions", h("div", { class: "plist" },
+    h("div", { class: "hint" }, "Examples: wiggle(2, 40)   value + t * 90   loop()   pingpong()   value + sin(time * 3) * 50"),
+    ...rows.map((r) => h("label", {}, PROP_META[r.prop].label, r.input)),
+    h("button", { class: "act wide", onclick: () => {
+      const next = {};
+      for (const r of rows) {
+        const src = r.input.value.trim();
+        if (src === "") continue;
+        try {
+          compileExpr(src);
+        } catch (e) {
+          return toast(PROP_META[r.prop].label + ": " + e.message);
+        }
+        next[r.prop] = src;
+      }
+      L.expr = next;
+      dlg.close();
+      commit();
+    } }, "Apply")
+  ));
 }
 function moveLayer(L, d) {
   const ls = P().layers, ix = ls.indexOf(L), j = ix + d;
@@ -2341,7 +2371,7 @@ const keyToggle = (L, prop) => ({ state: propKeyState(L, prop), toggle: () => {
   if (isLocked(P(), L)) return toast("Layer is locked");
   const q = findKey(L, prop, S.t);
   if (q) removeKey(L, prop, q.id);
-  else setKey(L, prop, S.t, valueAt(L, prop, S.t));
+  else setKey(L, prop, S.t, rawAt(L, prop, S.t));
   commit();
 } });
 function keyColor(L, prop, label, testid) {
@@ -2423,7 +2453,7 @@ function panelLayer(L) {
       key: { state: propKeyState(L, prop), toggle: () => {
         const k = findKey(L, prop, S.t);
         if (k) removeKey(L, prop, k.id);
-        else setKey(L, prop, S.t, valueAt(L, prop, S.t));
+        else setKey(L, prop, S.t, rawAt(L, prop, S.t));
         commit();
       } }
     });
@@ -2668,7 +2698,7 @@ function panelEdit(L) {
         key: { state: propKeyState(L, prop), toggle: () => {
           const q = findKey(L, prop, S.t);
           if (q) removeKey(L, prop, q.id);
-          else setKey(L, prop, S.t, valueAt(L, prop, S.t));
+          else setKey(L, prop, S.t, rawAt(L, prop, S.t));
           commit();
         } }
       });
@@ -3374,6 +3404,7 @@ function openLayerMenu() {
     }) : null,
     it("Stagger Layers\u2026", "stagger", () => openStagger()),
     it("Pre-compose", "precomp", () => preCompose()),
+    it("Expressions\u2026", "expr", () => openExpr(L)),
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),
