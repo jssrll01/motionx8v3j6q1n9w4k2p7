@@ -239,6 +239,19 @@ function drawStrokes(ctx, L, project, sfx) {
   });
 }
 
+function glyphClusters(s) {
+  const out = [];
+  let prev = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    const ri = c >= 0x1F1E6 && c <= 0x1F1FF;
+    const last = out[out.length - 1];
+    const join = last && (prev === 0x200D || c === 0x200D || c === 0x20E3 || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0x300 && c <= 0x36F) || (c >= 0xE0020 && c <= 0xE007F) || (ri && last[1] === 1 && prev >= 0x1F1E6 && prev <= 0x1F1FF));
+    if (join) { last[0] += ch; last[1]++; } else out.push([ch, 1]);
+    prev = c;
+  }
+  return out;
+}
 export function textLayout(ctx, tx) {
   const font = `${tx.italic ? 'italic ' : ''}${tx.weight} ${tx.size}px ${fontStack(tx.font)}`;
   ctx.font = font;
@@ -298,17 +311,17 @@ function textOnPath(ctx, tx, m, shape) {
   const total = lens.reduce((a, b) => a + b, 0);
   if (total <= 0) return;
   const text = m.lines.join(' ');
-  const chars = typeof Intl.Segmenter === 'function' ? Array.from(new Intl.Segmenter().segment(text), x => x.segment) : Array.from(text);
+  const chars = glyphClusters(text);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.textAlign = 'center';
   const base = ctx.globalAlpha, gap = (tx.tracking || 0) * tx.size;
   let pos = (tx.pathOffset || 0) * total, gi = 0;
-  for (const ch of chars) {
+  for (const [ch, cn] of chars) {
     const w = ctx.measureText(ch).width;
     let d = pos + w / 2;
     pos += w + gap;
     const alpha = tx.alpha ? tx.alpha[gi] ?? 1 : 1, T = tx.chars?.[gi];
-    gi++;
+    gi += cn;
     if (closed) d = ((d % total) + total) % total;
     else if (d < 0 || d > total) continue;
     let i = 0;
@@ -381,9 +394,9 @@ function drawContent(ctx, L, project, ev = {}) {
           const y = -m.h / 2 + m.lh * (li + 0.5), lw = m.widths[li];
           const x0 = tx.align === 'left' ? -m.w / 2 : tx.align === 'right' ? m.w / 2 - lw : -lw / 2;
           let prefix = '';
-          for (const ch of ln) {
+          for (const [ch, cn] of glyphClusters(ln)) {
             const px = prefix ? ctx.measureText(prefix).width : 0, cw = ctx.measureText(ch).width; prefix += ch;
-            const T = tx.chars?.[gi], a = (tx.alpha ? tx.alpha[gi] ?? 1 : 1) * (T ? T.op : 1); gi++;
+            const T = tx.chars?.[gi], a = (tx.alpha ? tx.alpha[gi] ?? 1 : 1) * (T ? T.op : 1); gi += cn;
             if (a <= 0.002 || ch === ' ') continue;
             ctx.save(); ctx.globalAlpha = base * Math.min(1, a);
             ctx.translate(x0 + px + cw / 2 + (T?.dx || 0), y + (T?.dy || 0)); if (T) { ctx.rotate((T.rot || 0) * D); ctx.scale(T.sc ?? 1, T.sc ?? 1); }
