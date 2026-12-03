@@ -14,11 +14,11 @@ function dismissed() {
 function addStyle() {
   const s = document.createElement('style');
   s.textContent = [
-    '#mxNet{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:9999;padding:10px 16px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;border-radius:22px;background:#232638;color:#f2f3f8;font:600 13px/1 inherit;box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:none;opacity:0;visibility:hidden}',
+    '#mxNet{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 76px);transform:translateX(-50%);z-index:9999;padding:10px 16px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;border-radius:22px;background:#232638;color:#f2f3f8;font:600 13px/1 inherit;box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:none;opacity:0;visibility:hidden}',
     '#mxNet.on{opacity:1;visibility:visible}',
     '#mxNet.off{background:#7a2e3b}',
     '#mxNet.ok{background:#1f6b4a}',
-    '#mxInstall{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:9998;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:16px;background:#232638;color:#f2f3f8;box-shadow:0 6px 24px rgba(0,0,0,.5)}',
+    '#mxInstall{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9998;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:16px;background:#232638;color:#f2f3f8;box-shadow:0 6px 24px rgba(0,0,0,.5)}',
     '#mxInstall[hidden]{display:none}',
     '#mxInstall span{flex:1;font:600 14px/1.3 inherit}',
     '#mxInstall button{min-width:44px;min-height:44px;border:0;border-radius:12px;font:600 14px/1 inherit;cursor:pointer}',
