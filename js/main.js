@@ -695,6 +695,101 @@ function openSubtitles() {
     h("button", { class: "act wide", "data-testid": "srt-export", onclick: () => exportSrt() }, "Export SRT")
   ));
 }
+function colorWheel(L, f, name, label) {
+  const key = "fx." + f.id + "." + name, size = 180;
+  const dot = h("i", { style: { position: "absolute", width: "22px", height: "22px", margin: "-11px", borderRadius: "50%", border: "3px solid #fff", boxShadow: "0 0 4px #000", pointerEvents: "none" } });
+  const wheel = h("div", { "data-testid": "wheel-" + name, style: { position: "relative", width: size + "px", height: size + "px", margin: "6px auto", borderRadius: "50%", touchAction: "none", background: "radial-gradient(closest-side, #777, transparent), conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00)" } }, dot);
+  const place = () => {
+    const [r, g, b] = valueAt(L, key, S.t);
+    let x = (2 * r - g - b) / 300, y = (g - b) / Math.sqrt(3) / 100;
+    const n = Math.max(1, Math.hypot(x, y));
+    dot.style.left = (50 + x / n * 50) + "%";
+    dot.style.top = (50 - y / n * 50) + "%";
+  };
+  const move = (e) => {
+    const box = wheel.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width * 2 - 1, y = 1 - (e.clientY - box.top) / box.height * 2;
+    const m = Math.min(1, Math.hypot(x, y)) * 100, a = Math.atan2(y, x), third = 2 * Math.PI / 3;
+    writeProp(L, key, S.t, [a, a - third, a + third].map((v) => Math.round(Math.cos(v) * m)));
+    place();
+    drawFrame();
+  };
+  let down = false;
+  wheel.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    down = true;
+    wheel.setPointerCapture(e.pointerId);
+    move(e);
+  });
+  wheel.addEventListener("pointermove", (e) => {
+    if (down) move(e);
+  });
+  const up = () => {
+    if (down === false) return;
+    down = false;
+    commit();
+  };
+  wheel.addEventListener("pointerup", up);
+  wheel.addEventListener("pointercancel", up);
+  place();
+  return h("div", {}, h("b", {}, label), wheel, h("button", { class: "act wide", onclick: () => {
+    writeProp(L, key, S.t, [0, 0, 0]);
+    place();
+    commit();
+  } }, "Reset " + label));
+}
+function openWheels(L) {
+  if (isLocked(P(), L)) return toast("Layer is locked");
+  const f = (L.effects || []).find((e) => e.type === "colorbalance");
+  if (f === undefined) return toast("Add the Color Balance effect to this layer first");
+  openDialog("Color Wheels", h("div", { class: "plist" }, colorWheel(L, f, "sh", "Shadows"), colorWheel(L, f, "mid", "Midtones"), colorWheel(L, f, "hi", "Highlights")));
+}
+function cleanPreset(p) {
+  const st = p?.style;
+  if (typeof p?.name !== "string" || st === null || typeof st !== "object") return null;
+  if (Array.isArray(st.effects) === false || typeof st.opacity?.v !== "number") return null;
+  const effects = st.effects.filter((e) => e && Object.hasOwn(EFFECTS, e.type) && typeof e.params === "object");
+  const style = { ...st, effects: migrateLayer({ effects: clone(effects) }).effects };
+  const swatch = /^#[0-9a-f]{6}$/i.test(p.swatch) ? p.swatch : "#65abcd";
+  return { id: uid(), name: p.name.slice(0, 40), style, swatch, at: Date.now() };
+}
+function exportPresets() {
+  const ps = listPresets();
+  if (ps.length === 0) return toast("No saved presets yet");
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ motionxPresets: 1, presets: ps })], { type: "application/json" }));
+  const a = h("a", { href: url, download: "motionx-presets.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function importPresets(file) {
+  if (file.size > 1000000) return toast("Preset file is too large");
+  const data = JSON.parse(await file.text());
+  if (data?.motionxPresets !== 1 || Array.isArray(data.presets) === false) return toast("Not a MOTIONX preset file");
+  const made = data.presets.slice(0, 100).map(cleanPreset).filter(Boolean);
+  if (made.length === 0) return toast("No usable presets in that file");
+  if (savePresets([...made, ...listPresets()])) {
+    renderPanel();
+    toast("Imported " + made.length + " presets");
+  }
+}
+function openPresetShare() {
+  openDialog("Share Presets", h("div", { class: "plist" },
+    h("button", { class: "act wide", "data-testid": "presets-export", onclick: () => exportPresets() }, "Export Presets"),
+    h("button", { class: "act wide", "data-testid": "presets-import", onclick: () => {
+      const inp = h("input", { type: "file", accept: ".json,application/json" });
+      inp.onchange = () => {
+        if (inp.files[0] === undefined) return;
+        dlg.close();
+        importPresets(inp.files[0]).catch(() => toast("Could not read that file"));
+      };
+      document.body.append(inp);
+      inp.click();
+      setTimeout(() => inp.remove(), 60000);
+    } }, "Import Presets")
+  ));
+}
 function moveLayer(L, d) {
   const ls = P().layers, ix = ls.indexOf(L), j = ix + d;
   if (j < 0 || j >= ls.length) return;
@@ -3544,6 +3639,8 @@ function openLayerMenu() {
     it("Stagger Layers\u2026", "stagger", () => openStagger()),
     it("Pre-compose", "precomp", () => preCompose()),
     it("Expressions\u2026", "expr", () => openExpr(L)),
+    it("Color Wheels\u2026", "wheels", () => openWheels(L)),
+    it("Share Presets\u2026", "share-presets", () => openPresetShare()),
     it("Move Up", "up", () => moveLayer(L, -1)),
     it("Move Down", "down", () => moveLayer(L, 1)),
     it("Easing", "ease", () => openSub("ease")),
