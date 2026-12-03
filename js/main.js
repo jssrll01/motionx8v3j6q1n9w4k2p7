@@ -1248,8 +1248,8 @@ function drawOverlay() {
       } else ctx.fillRect(p[0] - s, p[1] - s, s * 2, s * 2);
     });
     const c2 = S.cursor || [P().w / 2, P().h / 2], g2 = 4 / k * dpr, l = 9 / k * dpr;
-    ctx.strokeStyle = "#111";
-    ctx.lineWidth = 1.2 / k * dpr;
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 1.8 / k * dpr;
     ctx.beginPath();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       ctx.moveTo(c2[0] + dx * g2, c2[1] + dy * g2);
@@ -1258,7 +1258,7 @@ function drawOverlay() {
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(c2[0], c2[1], 1.6 / k * dpr, 0, Math.PI * 2);
-    ctx.fillStyle = "#111";
+    ctx.fillStyle = ACCENT;
     ctx.fill();
     return;
   }
